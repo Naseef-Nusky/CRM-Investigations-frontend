@@ -60,8 +60,15 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('user')
   }
 
+  async function refreshUser() {
+    const res = await api('/auth/me')
+    setUser(res.data.user)
+    localStorage.setItem('user', JSON.stringify(res.data.user))
+    return res.data.user
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   )

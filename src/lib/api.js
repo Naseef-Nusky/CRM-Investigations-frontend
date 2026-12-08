@@ -92,15 +92,20 @@ export async function apiUpload(path, formData) {
   return res.json().catch(() => ({}))
 }
 
+function filenameFromResponse(res, fallbackName) {
+  let filename = fallbackName
+  const disposition = res.headers.get('Content-Disposition') || ''
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)
+  if (match) filename = decodeURIComponent(match[1])
+  return filename
+}
+
 // Fetch a protected file with auth and trigger a browser download.
 export async function apiDownload(path, fallbackName = 'download') {
   const res = await authFetch(path)
   if (!res.ok) await throwFromResponse(res)
   const blob = await res.blob()
-  let filename = fallbackName
-  const disposition = res.headers.get('Content-Disposition') || ''
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)
-  if (match) filename = decodeURIComponent(match[1])
+  const filename = filenameFromResponse(res, fallbackName)
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -109,6 +114,18 @@ export async function apiDownload(path, fallbackName = 'download') {
   a.click()
   a.remove()
   URL.revokeObjectURL(url)
+}
+
+// Fetch a protected file for in-app preview (caller must revoke objectUrl).
+export async function apiViewBlob(path, fallbackName = 'file') {
+  const sep = path.includes('?') ? '&' : '?'
+  const res = await authFetch(`${path}${sep}inline=1`)
+  if (!res.ok) await throwFromResponse(res)
+  const blob = await res.blob()
+  const filename = filenameFromResponse(res, fallbackName)
+  const contentType = res.headers.get('Content-Type') || blob.type || 'application/octet-stream'
+  const objectUrl = URL.createObjectURL(blob)
+  return { objectUrl, blob, filename, contentType }
 }
 
 // Absolute URL for a backend path (only useful for public endpoints; protected files need apiDownload).

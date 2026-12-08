@@ -180,7 +180,7 @@ export default function Reminders() {
               </Td>
               <Td>
                 {r.investigation ? (
-                  <Link to={`/cases/${r.investigation.id}`} className="hover:underline">
+                  <Link to={`/cases/${encodeURIComponent(r.investigation.reference)}`} className="hover:underline">
                     {r.investigation.reference}
                   </Link>
                 ) : (

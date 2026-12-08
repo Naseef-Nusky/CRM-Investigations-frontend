@@ -28,6 +28,7 @@ export default function Settings() {
   const isSuper = user?.role === 'SUPER_ADMIN'
   const isManagement = MANAGEMENT_ROLES.includes(user?.role)
   const tabs = [
+    ...(isManagement ? [['company', 'Company profile']] : []),
     ['security', 'Security / 2FA'],
     ...(isSuper ? [['users', 'Users']] : []),
     ['templates', 'Email templates'],
@@ -38,7 +39,7 @@ export default function Settings() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings" subtitle="Users, templates and integrations." />
+      <PageHeader title="Settings" subtitle="Company profile, users, templates and integrations." />
       <div className="flex flex-wrap gap-1 border-b border-slate-200">
         {tabs.map(([key, text]) => (
           <button
@@ -53,6 +54,7 @@ export default function Settings() {
           </button>
         ))}
       </div>
+      {tab === 'company' && isManagement && <CompanyProfileTab />}
       {tab === 'security' && <SecurityTab />}
       {tab === 'users' && isSuper && <UsersTab />}
       {tab === 'templates' && <TemplatesTab canEdit={isManagement} />}
@@ -66,6 +68,135 @@ export default function Settings() {
         </Panel>
       )}
     </div>
+  )
+}
+
+function CompanyProfileTab() {
+  const { refreshUser } = useAuth()
+  const [form, setForm] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [saved, setSaved] = useState('')
+  const action = useAction()
+
+  useEffect(() => {
+    api('/organization')
+      .then((res) => {
+        const org = res.data.organization
+        setForm({
+          name: org.name || '',
+          tradingName: org.tradingName || '',
+          email: org.email || '',
+          phone: org.phone || '',
+          website: org.website || '',
+          addressLine1: org.addressLine1 || '',
+          addressLine2: org.addressLine2 || '',
+          city: org.city || '',
+          postcode: org.postcode || '',
+          country: org.country || 'United Kingdom',
+          companyNumber: org.companyNumber || '',
+          vatNumber: org.vatNumber || '',
+          language: org.language || 'en-GB',
+          slug: org.slug || '',
+          status: org.status || '',
+          plan: org.plan || '',
+        })
+      })
+      .catch((err) => setLoadError(err.message))
+  }, [])
+
+  function set(key, value) {
+    setForm((prev) => ({ ...prev, [key]: value }))
+  }
+
+  async function save() {
+    setSaved('')
+    await action.run(async () => {
+      await api('/organization', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: form.name.trim(),
+          tradingName: form.tradingName || null,
+          email: form.email || null,
+          phone: form.phone || null,
+          website: form.website || null,
+          addressLine1: form.addressLine1 || null,
+          addressLine2: form.addressLine2 || null,
+          city: form.city || null,
+          postcode: form.postcode || null,
+          country: form.country || null,
+          companyNumber: form.companyNumber || null,
+          vatNumber: form.vatNumber || null,
+          language: form.language || 'en-GB',
+        }),
+      })
+      if (refreshUser) await refreshUser()
+      setSaved('Company profile saved')
+    })
+  }
+
+  if (loadError) return <Alert error={loadError} />
+  if (!form) return <p className="text-sm text-slate-600">Loading company profile…</p>
+
+  return (
+    <Panel title="Company profile">
+      <p className="text-sm text-slate-600 mb-4">
+        Update your company details used across the CRM and client emails. Subdomain ({form.slug}) and plan are
+        managed by platform admin.
+      </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <Field label="Company name *">
+          <input value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Trading name">
+          <input value={form.tradingName} onChange={(e) => set('tradingName', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Contact email">
+          <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Phone">
+          <input value={form.phone} onChange={(e) => set('phone', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Website">
+          <input value={form.website} onChange={(e) => set('website', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Language">
+          <select value={form.language} onChange={(e) => set('language', e.target.value)} className={inputCls}>
+            <option value="en-GB">English (UK)</option>
+            <option value="en-US">English (US)</option>
+          </select>
+        </Field>
+        <Field label="Address line 1" className="md:col-span-2">
+          <input value={form.addressLine1} onChange={(e) => set('addressLine1', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Address line 2" className="md:col-span-2">
+          <input value={form.addressLine2} onChange={(e) => set('addressLine2', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="City">
+          <input value={form.city} onChange={(e) => set('city', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Postcode">
+          <input value={form.postcode} onChange={(e) => set('postcode', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Country">
+          <input value={form.country} onChange={(e) => set('country', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Company number">
+          <input value={form.companyNumber} onChange={(e) => set('companyNumber', e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="VAT number">
+          <input value={form.vatNumber} onChange={(e) => set('vatNumber', e.target.value)} className={inputCls} />
+        </Field>
+      </div>
+      <p className="text-xs text-slate-500 mt-3">
+        Plan: {form.plan || '—'} · Status: {form.status || '—'} · Slug: {form.slug || '—'}
+      </p>
+      <div className="mt-4 space-y-2">
+        <Alert error={action.error} success={saved} />
+        <button type="button" disabled={action.busy || !form.name.trim()} onClick={save} className={btnPrimary}>
+          {action.busy ? 'Saving…' : 'Save company profile'}
+        </button>
+      </div>
+    </Panel>
   )
 }
 

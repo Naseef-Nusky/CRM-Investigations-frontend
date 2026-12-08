@@ -236,7 +236,7 @@ export default function ClientDetail() {
           {(client.investigations || []).map((c) => (
             <li key={c.id} className="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <Link to={`/cases/${c.id}`} className="font-medium text-slate-900 hover:underline">
+                <Link to={`/cases/${encodeURIComponent(c.reference)}`} className="font-medium text-slate-900 hover:underline">
                   {c.reference}
                 </Link>
                 <p className="text-slate-500">

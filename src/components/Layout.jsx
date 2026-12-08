@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/api'
+import MobileTabBar from './MobileTabBar'
 
 function Icon({ name }) {
   const common = 'w-5 h-5'
@@ -161,8 +162,13 @@ function breadcrumb(pathname) {
   if (pathname === '/') return 'Dashboard'
   const parts = pathname.split('/').filter(Boolean)
   return parts
-    .map((p) => p.replace(/-/g, ' '))
-    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .map((p) => {
+      const decoded = decodeURIComponent(p)
+      if (/^INV-\d{4}-\d+$/i.test(decoded)) return decoded.toUpperCase()
+      return decoded
+        .replace(/-/g, ' ')
+        .replace(/^./, (c) => c.toUpperCase())
+    })
     .join(' › ')
 }
 
@@ -199,8 +205,14 @@ export default function Layout() {
     }
   }
 
+  const primaryMobile = ['dashboard', 'clients', 'cases', 'calls'].includes(active?.id)
+  const moreActive = mobileNav || (!primaryMobile && active?.id)
+
   return (
-    <div className="h-screen overflow-hidden flex bg-[var(--crm-bg)] text-[var(--crm-text)]">
+    <div
+      className="h-[100dvh] overflow-hidden flex bg-[var(--crm-bg)] text-[var(--crm-text)]"
+      style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+    >
       <aside className="hidden md:flex h-full w-16 shrink-0 flex-col bg-[var(--crm-rail)] text-slate-200">
         <div className="h-14 shrink-0 flex items-center justify-center border-b border-white/10">
           <span className="h-8 w-8 rounded-full bg-[var(--crm-accent)] text-[var(--crm-rail)] text-xs font-bold flex items-center justify-center">
@@ -284,65 +296,123 @@ export default function Layout() {
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
-        <header className="h-14 shrink-0 border-b border-[var(--crm-border)] bg-white flex items-center gap-3 px-3 md:px-4">
-          <button
-            type="button"
-            className="md:hidden rounded border border-[var(--crm-border)] px-2.5 py-1.5 text-sm"
-            onClick={() => setMobileNav((v) => !v)}
-          >
-            Menu
-          </button>
+        <header className="min-h-14 shrink-0 border-b border-[var(--crm-border)] bg-white/95 backdrop-blur-md flex items-center gap-2 sm:gap-3 px-3 md:px-4 sticky top-0 z-20">
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-[var(--crm-muted)] truncate">
+            <p className="hidden md:block text-xs text-[var(--crm-muted)] truncate">
               Investigators CRM › {breadcrumb(location.pathname)}
             </p>
-            <p className="text-sm font-semibold truncate lg:hidden">{active?.label}</p>
+            <p className="text-[15px] md:text-sm font-semibold truncate">
+              <span className="lg:hidden">{active?.label}</span>
+              <span className="hidden lg:inline">{breadcrumb(location.pathname)}</span>
+            </p>
+            <p className="md:hidden text-[11px] text-[var(--crm-muted)] truncate">
+              {user?.organization?.name || 'Investigators CRM'}
+            </p>
           </div>
           <Link
             to="/calls"
-            className="hidden sm:inline-flex items-center rounded bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-strong)] text-white text-sm font-medium px-3 py-1.5"
+            className="hidden sm:inline-flex items-center rounded-full bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-strong)] text-white text-sm font-medium px-3 py-1.5 shrink-0"
           >
             New Call
           </Link>
           <Link
             to="/cases"
-            className="inline-flex items-center rounded border border-[var(--crm-border)] bg-white text-sm font-medium px-3 py-1.5 hover:bg-[var(--crm-bg)]"
+            className="inline-flex items-center rounded-full border border-[var(--crm-border)] bg-white text-sm font-medium px-3 py-1.5 hover:bg-[var(--crm-bg)] shrink-0 active:scale-[0.98]"
           >
-            + New Case
+            <span className="sm:hidden">+ Case</span>
+            <span className="hidden sm:inline">+ New Case</span>
           </Link>
         </header>
 
         {mobileNav && (
-          <div className="md:hidden shrink-0 border-b border-[var(--crm-border)] bg-white px-3 py-3 space-y-1 max-h-[50vh] overflow-y-auto">
-            {MODULES.map((m) => (
-              <NavLink
-                key={m.id}
-                to={m.to}
-                end={m.end}
-                onClick={() => setMobileNav(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-2 rounded px-3 py-2 text-sm ${
-                    isActive ? 'bg-[#e6f7fb] text-[var(--crm-accent-strong)]' : 'text-[var(--crm-text)]'
-                  }`
-                }
-              >
-                <Icon name={m.id} />
-                {m.label}
-              </NavLink>
-            ))}
+          <div className="lg:hidden fixed inset-0 z-40">
             <button
               type="button"
-              onClick={handleLogout}
-              className="block w-full text-left px-3 py-2 text-sm text-[var(--crm-accent-strong)]"
-            >
-              Sign out
-            </button>
+              className="absolute inset-0 bg-black/40"
+              aria-label="Close navigation"
+              onClick={() => setMobileNav(false)}
+            />
+            <div className="absolute inset-y-0 left-0 w-[min(20rem,88vw)] bg-white shadow-xl flex flex-col">
+              <div className="h-14 shrink-0 border-b border-[var(--crm-border)] px-4 flex items-center justify-between">
+                <p className="text-sm font-semibold">Navigation</p>
+                <button
+                  type="button"
+                  className="rounded border border-[var(--crm-border)] px-2.5 py-1 text-sm"
+                  onClick={() => setMobileNav(false)}
+                >
+                  Close
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="px-3 py-3 border-b border-[var(--crm-border)] md:hidden space-y-1">
+                  <p className="px-1 mb-1 text-[10px] uppercase tracking-[0.16em] text-[var(--crm-muted)]">Modules</p>
+                  {MODULES.map((m) => (
+                    <NavLink
+                      key={m.id}
+                      to={m.to}
+                      end={m.end}
+                      onClick={() => setMobileNav(false)}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2 rounded px-3 py-2 text-sm ${
+                          isActive ? 'bg-[#e6f7fb] text-[var(--crm-accent-strong)]' : 'text-[var(--crm-text)]'
+                        }`
+                      }
+                    >
+                      <Icon name={m.id} />
+                      {m.label}
+                    </NavLink>
+                  ))}
+                </div>
+
+                <div className="px-3 py-3 space-y-2">
+                  <p className="px-1 text-[10px] uppercase tracking-[0.16em] text-[var(--crm-muted)]">
+                    {active?.label || 'Workspace'}
+                  </p>
+                  <form onSubmit={runSearch}>
+                    <input
+                      value={q}
+                      onChange={(e) => {
+                        setQ(e.target.value)
+                        if (e.target.value.trim().length < 2) setResults(null)
+                      }}
+                      placeholder={`Search ${active?.label?.toLowerCase() || 'CRM'}…`}
+                      className="w-full rounded border border-[var(--crm-border)] bg-[var(--crm-bg)] px-2.5 py-1.5 text-sm"
+                    />
+                  </form>
+                  <div className="space-y-0.5">
+                    {(active?.lists || []).map((item) => (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMobileNav(false)}
+                        className={({ isActive }) =>
+                          `block rounded px-3 py-2 text-sm ${
+                            isActive
+                              ? 'bg-[#e6f7fb] text-[var(--crm-accent-strong)] font-medium'
+                              : 'text-[var(--crm-muted)] hover:bg-[var(--crm-bg)] hover:text-[var(--crm-text)]'
+                          }`
+                        }
+                      >
+                        {item.label}
+                      </NavLink>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="block w-full text-left px-3 py-2 text-sm text-[var(--crm-accent-strong)]"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
-        <main className="flex-1 min-h-0 overflow-y-auto relative">
+        <main className="flex-1 min-h-0 overflow-y-auto relative overscroll-y-contain pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-0">
           {results && (
-            <div className="absolute z-20 left-4 right-4 top-2 md:left-6 md:right-auto md:w-[28rem] bg-white border border-[var(--crm-border)] rounded-lg p-3 text-sm max-h-80 overflow-auto">
+            <div className="absolute z-20 left-4 right-4 top-2 md:left-6 md:right-auto md:w-[28rem] bg-white border border-[var(--crm-border)] rounded-lg p-3 text-sm max-h-80 overflow-auto shadow-lg">
               <div className="flex justify-between items-center mb-2">
                 <p className="text-xs uppercase text-[var(--crm-muted)]">Search results</p>
                 <button type="button" className="text-xs underline" onClick={() => setResults(null)}>
@@ -362,7 +432,7 @@ export default function Layout() {
               {(results.investigations || []).map((i) => (
                 <Link
                   key={i.id}
-                  to={`/cases/${i.id}`}
+                  to={`/cases/${encodeURIComponent(i.reference)}`}
                   onClick={() => setResults(null)}
                   className="block py-1.5 hover:underline"
                 >
@@ -376,6 +446,8 @@ export default function Layout() {
             <Outlet />
           </div>
         </main>
+
+        <MobileTabBar moreActive={Boolean(moreActive)} onMore={() => setMobileNav(true)} />
       </div>
     </div>
   )

@@ -216,7 +216,7 @@ export default function Finance() {
                       <td className="py-2">{i.client?.fullName}</td>
                       <td className="py-2">
                         {i.investigation ? (
-                          <Link to={`/cases/${i.investigation.id}`} className="hover:underline">
+                          <Link to={`/cases/${encodeURIComponent(i.investigation.reference)}`} className="hover:underline">
                             {i.investigation.reference}
                           </Link>
                         ) : (
@@ -304,7 +304,7 @@ export default function Finance() {
               </Td>
               <Td>
                 {p.investigation ? (
-                  <Link to={`/cases/${p.investigation.id}`} className="hover:underline">
+                  <Link to={`/cases/${encodeURIComponent(p.investigation.reference)}`} className="hover:underline">
                     {p.investigation.reference}
                   </Link>
                 ) : (
@@ -333,7 +333,7 @@ export default function Finance() {
               <Td>{i.client?.fullName}</Td>
               <Td>
                 {i.investigation ? (
-                  <Link to={`/cases/${i.investigation.id}`} className="hover:underline">
+                  <Link to={`/cases/${encodeURIComponent(i.investigation.reference)}`} className="hover:underline">
                     {i.investigation.reference}
                   </Link>
                 ) : (

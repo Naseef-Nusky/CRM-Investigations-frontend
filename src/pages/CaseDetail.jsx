@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, apiDownload, apiUpload } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
+import FilePreview from '../components/FilePreview'
 import {
   Alert,
   Badge,
@@ -70,6 +71,7 @@ function Row({ name, children }) {
 
 export default function CaseDetail() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { user } = useAuth()
   const isManagement = MANAGEMENT_ROLES.includes(user?.role)
   const canDeliver = isManagement || user?.role === 'OFFICE_ADMIN'
@@ -78,9 +80,13 @@ export default function CaseDetail() {
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
-    const res = await api(`/investigations/${id}`)
+    const res = await api(`/investigations/${encodeURIComponent(id)}`)
     setData(res.data)
-  }, [id])
+    const ref = res.data?.investigation?.reference
+    if (ref && decodeURIComponent(id) !== ref) {
+      navigate(`/cases/${encodeURIComponent(ref)}`, { replace: true })
+    }
+  }, [id, navigate])
 
   useEffect(() => {
     load().catch((err) => setError(err.message))
@@ -103,6 +109,8 @@ export default function CaseDetail() {
           <Badge status={inv.status} />
         </div>
         <p className="text-sm text-slate-600 mt-1">
+          Case ID {inv.reference}
+          {' · '}
           <Link to={`/clients/${inv.client.id}`} className="hover:underline">
             {inv.client.fullName}
           </Link>{' '}
@@ -160,7 +168,7 @@ function Overview({ inv, reload }) {
 
   async function save() {
     await action.run(async () => {
-      await api(`/investigations/${inv.id}`, {
+      await api(`/investigations/${encodeURIComponent(inv.reference)}`, {
         method: 'PATCH',
         body: JSON.stringify({
           quotedPrice: numOrNull(form.quotedPrice),
@@ -300,7 +308,7 @@ function StatusChange({ inv, reload, user }) {
 
   async function submit() {
     await action.run(async () => {
-      await api(`/investigations/${inv.id}/status`, {
+      await api(`/investigations/${encodeURIComponent(inv.reference)}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status, note: note || undefined, force: force || undefined }),
       })
@@ -353,7 +361,7 @@ function MarkReady({ inv, readiness, reload }) {
 
   async function submit() {
     await action.run(async () => {
-      await api(`/investigations/${inv.id}/ready`, {
+      await api(`/investigations/${encodeURIComponent(inv.reference)}/ready`, {
         method: 'POST',
         body: JSON.stringify(incomplete && exception ? { allocationException: exception } : {}),
       })
@@ -425,7 +433,7 @@ function Allocate({ inv, readiness, reload, isManagement }) {
   async function submit() {
     await action.run(async () => {
       if (assigned) {
-        await api(`/investigations/${inv.id}/reassign`, {
+        await api(`/investigations/${encodeURIComponent(inv.reference)}/reassign`, {
           method: 'POST',
           body: JSON.stringify({ investigatorId, reason }),
         })
@@ -434,7 +442,7 @@ function Allocate({ inv, readiness, reload, isManagement }) {
         if (expected) body.expectedCompletionDate = toIso(expected)
         if (notes) body.notes = notes
         if (!readiness.checklistComplete && exception) body.allocationException = exception
-        await api(`/investigations/${inv.id}/allocate`, { method: 'POST', body: JSON.stringify(body) })
+        await api(`/investigations/${encodeURIComponent(inv.reference)}/allocate`, { method: 'POST', body: JSON.stringify(body) })
       }
       setInvestigatorId('')
       setReason('')
@@ -566,14 +574,14 @@ function Checklist({ inv, readiness, reload }) {
 
   async function setStatus(itemId, status) {
     await action.run(async () => {
-      await api(`/investigations/${inv.id}/checklist/${itemId}`, { method: 'PATCH', body: JSON.stringify({ status }) })
+      await api(`/investigations/${encodeURIComponent(inv.reference)}/checklist/${itemId}`, { method: 'PATCH', body: JSON.stringify({ status }) })
       await reload()
     })
   }
 
   async function addItem() {
     await action.run(async () => {
-      await api(`/investigations/${inv.id}/checklist`, {
+      await api(`/investigations/${encodeURIComponent(inv.reference)}/checklist`, {
         method: 'POST',
         body: JSON.stringify({ label: newLabel, isMandatory: mandatory }),
       })
@@ -729,6 +737,7 @@ function Payments({ inv, reload }) {
 
 function Invoices({ inv, reload }) {
   const [amount, setAmount] = useState(inv.agreedPrice ?? '')
+  const [preview, setPreview] = useState(null)
   const action = useAction()
 
   async function create() {
@@ -791,13 +800,35 @@ function Invoices({ inv, reload }) {
               </select>
             </Td>
             <Td>
-              <button type="button" onClick={() => download(i)} className={btnSmall}>
-                Download PDF
-              </button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreview({
+                      path: `/invoices/${i.id}/download`,
+                      title: i.invoiceNumber,
+                      filename: `${i.invoiceNumber}.pdf`,
+                    })
+                  }
+                  className={btnSmall}
+                >
+                  View
+                </button>
+                <button type="button" onClick={() => download(i)} className={btnSmall}>
+                  Download PDF
+                </button>
+              </div>
             </Td>
           </Tr>
         ))}
       </Table>
+      <FilePreview
+        open={Boolean(preview)}
+        title={preview?.title}
+        path={preview?.path}
+        filename={preview?.filename}
+        onClose={() => setPreview(null)}
+      />
     </div>
   )
 }
@@ -810,6 +841,7 @@ function Documents({ inv }) {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('')
   const [inputKey, setInputKey] = useState(0)
+  const [preview, setPreview] = useState(null)
   const action = useAction()
 
   const loadDocs = useCallback(async () => {
@@ -872,13 +904,29 @@ function Documents({ inv }) {
             <Td>{label(d.category)}</Td>
             <Td>{fmtDateTime(d.createdAt)}</Td>
             <Td>
-              <button type="button" onClick={() => action.run(() => apiDownload(`/documents/${d.id}/download`, d.title))} className={btnSmall}>
-                Download
-              </button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPreview({ path: `/documents/${d.id}/download`, title: d.title, filename: d.title })}
+                  className={btnSmall}
+                >
+                  View
+                </button>
+                <button type="button" onClick={() => action.run(() => apiDownload(`/documents/${d.id}/download`, d.title))} className={btnSmall}>
+                  Download
+                </button>
+              </div>
             </Td>
           </Tr>
         ))}
       </Table>
+      <FilePreview
+        open={Boolean(preview)}
+        title={preview?.title}
+        path={preview?.path}
+        filename={preview?.filename}
+        onClose={() => setPreview(null)}
+      />
     </div>
   )
 }
@@ -890,6 +938,7 @@ function Evidence({ inv, reload }) {
   const [title, setTitle] = useState('')
   const [notes, setNotes] = useState('')
   const [inputKey, setInputKey] = useState(0)
+  const [preview, setPreview] = useState(null)
   const action = useAction()
 
   async function upload() {
@@ -898,7 +947,7 @@ function Evidence({ inv, reload }) {
       fd.append('file', file)
       if (title) fd.append('title', title)
       if (notes) fd.append('notes', notes)
-      await apiUpload(`/investigations/${inv.id}/evidence`, fd)
+      await apiUpload(`/investigations/${encodeURIComponent(inv.reference)}/evidence`, fd)
       setFile(null)
       setTitle('')
       setNotes('')
@@ -936,17 +985,39 @@ function Evidence({ inv, reload }) {
             <Td>{e.notes || '—'}</Td>
             <Td>{fmtDateTime(e.createdAt)}</Td>
             <Td>
-              <button
-                type="button"
-                onClick={() => action.run(() => apiDownload(`/investigations/${inv.id}/evidence/${e.id}/download`, e.title))}
-                className={btnSmall}
-              >
-                Download
-              </button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreview({
+                      path: `/investigations/${encodeURIComponent(inv.reference)}/evidence/${e.id}/download`,
+                      title: e.title,
+                      filename: e.title,
+                    })
+                  }
+                  className={btnSmall}
+                >
+                  View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => action.run(() => apiDownload(`/investigations/${encodeURIComponent(inv.reference)}/evidence/${e.id}/download`, e.title))}
+                  className={btnSmall}
+                >
+                  Download
+                </button>
+              </div>
             </Td>
           </Tr>
         ))}
       </Table>
+      <FilePreview
+        open={Boolean(preview)}
+        title={preview?.title}
+        path={preview?.path}
+        filename={preview?.filename}
+        onClose={() => setPreview(null)}
+      />
     </div>
   )
 }
@@ -959,7 +1030,7 @@ function Progress({ inv, reload }) {
 
   async function add() {
     await action.run(async () => {
-      await api(`/investigations/${inv.id}/progress`, { method: 'POST', body: JSON.stringify({ content }) })
+      await api(`/investigations/${encodeURIComponent(inv.reference)}/progress`, { method: 'POST', body: JSON.stringify({ content }) })
       setContent('')
       await reload()
     })

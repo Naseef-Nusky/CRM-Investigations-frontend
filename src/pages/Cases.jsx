@@ -97,15 +97,15 @@ export default function Cases() {
           e.preventDefault()
           load().catch((err) => setLoadError(err.message))
         }}
-        className="flex flex-wrap gap-2"
+        className="flex flex-col sm:flex-row sm:flex-wrap gap-2"
       >
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search reference, client, service…"
-          className="flex-1 min-w-48 rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="w-full sm:flex-1 sm:min-w-48 rounded-md border border-slate-300 px-3 py-2 text-sm"
         />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm bg-white">
+        <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full sm:w-auto rounded-md border border-slate-300 px-3 py-2 text-sm bg-white">
           <option value="">All statuses</option>
           {CASE_STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -113,7 +113,7 @@ export default function Cases() {
             </option>
           ))}
         </select>
-        <button type="submit" className={btnSecondary}>
+        <button type="submit" className={`${btnSecondary} w-full sm:w-auto`}>
           Search
         </button>
       </form>
@@ -172,7 +172,7 @@ export default function Cases() {
         {cases.map((c) => (
           <Tr key={c.id}>
             <Td>
-              <Link to={`/cases/${c.id}`} className="font-medium text-slate-900 hover:underline">
+              <Link to={`/cases/${encodeURIComponent(c.reference)}`} className="font-medium text-slate-900 hover:underline">
                 {c.reference}
               </Link>
             </Td>

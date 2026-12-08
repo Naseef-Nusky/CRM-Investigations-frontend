@@ -23,4 +23,19 @@ body {
   font-family: "Source Sans 3", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   background: var(--crm-bg);
   color: var(--crm-text);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
+}
+
+@media (display-mode: standalone) {
+  body {
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable] {
+    user-select: text;
+  }
 }

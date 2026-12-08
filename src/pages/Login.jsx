@@ -52,8 +52,8 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--crm-rail)] flex items-center justify-center px-4">
-      <div className="w-full max-w-md bg-white rounded-xl border border-[var(--crm-border)] p-8">
+    <div className="min-h-screen overflow-y-auto bg-[var(--crm-rail)] flex items-center justify-center px-4 py-8">
+      <div className="w-full max-w-md bg-white rounded-xl border border-[var(--crm-border)] p-6 sm:p-8">
         <p className="text-xs uppercase tracking-widest text-[var(--crm-muted)]">Investigators CRM</p>
         <h1 className="text-2xl font-semibold text-[var(--crm-text)] mt-2">Company sign in</h1>
         <p className="text-sm text-[var(--crm-muted)] mt-1">

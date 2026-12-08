@@ -206,7 +206,7 @@ export default function Emails() {
             </Td>
             <Td>
               {e.investigation ? (
-                <Link to={`/cases/${e.investigation.id}`} className="hover:underline">
+                <Link to={`/cases/${encodeURIComponent(e.investigation.reference)}`} className="hover:underline">
                   {e.investigation.reference}
                 </Link>
               ) : (
