@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  --crm-bg: #eef1f5;
+  --crm-panel: #ffffff;
+  --crm-rail: #1b2430;
+  --crm-rail-hover: #263041;
+  --crm-accent: #00a3c4;
+  --crm-accent-strong: #0089a6;
+  --crm-text: #1a2332;
+  --crm-muted: #5b6777;
+  --crm-border: #d7dee8;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "Source Sans 3", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  background: var(--crm-bg);
+  color: var(--crm-text);
+}
+
+#root {
+  min-height: 100vh;
+}
