@@ -200,14 +200,14 @@ export default function Layout() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[var(--crm-bg)] text-[var(--crm-text)]">
-      <aside className="hidden md:flex w-16 shrink-0 flex-col bg-[var(--crm-rail)] text-slate-200">
-        <div className="h-14 flex items-center justify-center border-b border-white/10">
+    <div className="h-screen overflow-hidden flex bg-[var(--crm-bg)] text-[var(--crm-text)]">
+      <aside className="hidden md:flex h-full w-16 shrink-0 flex-col bg-[var(--crm-rail)] text-slate-200">
+        <div className="h-14 shrink-0 flex items-center justify-center border-b border-white/10">
           <span className="h-8 w-8 rounded-full bg-[var(--crm-accent)] text-[var(--crm-rail)] text-xs font-bold flex items-center justify-center">
             IC
           </span>
         </div>
-        <nav className="flex-1 py-2 space-y-1 overflow-y-auto">
+        <nav className="min-h-0 flex-1 py-2 space-y-1 overflow-y-auto">
           {MODULES.map((m) => {
             const isActive = active?.id === m.id
             return (
@@ -230,8 +230,8 @@ export default function Layout() {
         </nav>
       </aside>
 
-      <aside className="hidden lg:flex w-56 shrink-0 flex-col border-r border-[var(--crm-border)] bg-white">
-        <div className="px-4 py-4 border-b border-[var(--crm-border)]">
+      <aside className="hidden lg:flex h-full w-56 shrink-0 flex-col border-r border-[var(--crm-border)] bg-white">
+        <div className="shrink-0 px-4 py-4 border-b border-[var(--crm-border)]">
           <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--crm-muted)]">
             {user?.organization?.name || 'Investigators CRM'}
           </p>
@@ -242,7 +242,7 @@ export default function Layout() {
             </p>
           )}
         </div>
-        <div className="px-3 py-3 border-b border-[var(--crm-border)]">
+        <div className="shrink-0 px-3 py-3 border-b border-[var(--crm-border)]">
           <form onSubmit={runSearch}>
             <input
               value={q}
@@ -255,7 +255,7 @@ export default function Layout() {
             />
           </form>
         </div>
-        <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
+        <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
           {(active?.lists || []).map((item) => (
             <NavLink
               key={item.to}
@@ -272,7 +272,7 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="border-t border-[var(--crm-border)] px-4 py-3 text-sm">
+        <div className="shrink-0 border-t border-[var(--crm-border)] px-4 py-3 text-sm">
           <p className="font-medium truncate">
             {user?.firstName} {user?.lastName}
           </p>
@@ -283,7 +283,7 @@ export default function Layout() {
         </div>
       </aside>
 
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
         <header className="h-14 shrink-0 border-b border-[var(--crm-border)] bg-white flex items-center gap-3 px-3 md:px-4">
           <button
             type="button"
@@ -313,7 +313,7 @@ export default function Layout() {
         </header>
 
         {mobileNav && (
-          <div className="md:hidden border-b border-[var(--crm-border)] bg-white px-3 py-3 space-y-1">
+          <div className="md:hidden shrink-0 border-b border-[var(--crm-border)] bg-white px-3 py-3 space-y-1 max-h-[50vh] overflow-y-auto">
             {MODULES.map((m) => (
               <NavLink
                 key={m.id}
@@ -340,7 +340,7 @@ export default function Layout() {
           </div>
         )}
 
-        <main className="flex-1 overflow-auto relative">
+        <main className="flex-1 min-h-0 overflow-y-auto relative">
           {results && (
             <div className="absolute z-20 left-4 right-4 top-2 md:left-6 md:right-auto md:w-[28rem] bg-white border border-[var(--crm-border)] rounded-lg p-3 text-sm max-h-80 overflow-auto">
               <div className="flex justify-between items-center mb-2">
