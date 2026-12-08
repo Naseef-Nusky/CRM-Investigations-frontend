@@ -297,6 +297,11 @@ export default function Layout() {
               Investigators CRM › {breadcrumb(location.pathname)}
             </p>
             <p className="text-sm font-semibold truncate lg:hidden">{active?.label}</p>
+            {user?.platformSupport && (
+              <p className="text-[11px] text-amber-700 truncate">
+                Platform support mode — viewing {user?.organization?.name || 'company'} CRM
+              </p>
+            )}
           </div>
           <Link
             to="/calls"

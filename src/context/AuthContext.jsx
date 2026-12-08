@@ -15,6 +15,15 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     async function bootstrap() {
+      const params = new URLSearchParams(window.location.search)
+      const supportToken = params.get('supportToken')
+      if (supportToken) {
+        setAccessToken(supportToken)
+        params.delete('supportToken')
+        const next = `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`
+        window.history.replaceState({}, '', next || '/')
+      }
+
       if (!getAccessToken()) {
         setLoading(false)
         return
