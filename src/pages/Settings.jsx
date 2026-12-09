@@ -22,6 +22,7 @@ import {
   fmtDate,
   inputCls,
   label,
+  PasswordInput,
   useAction,
 } from '../components/ui'
 
@@ -404,8 +405,7 @@ function UsersTab() {
               </select>
             </Field>
             <Field label="Password * (min 12 characters)">
-              <input
-                type="password"
+              <PasswordInput
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                 placeholder="12+ chars, upper, lower, number, symbol"

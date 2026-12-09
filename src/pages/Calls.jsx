@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { clientPath } from '../lib/refs'
-import { Btn, Modal, SearchInput } from '../components/ui'
+import { useAuth } from '../context/AuthContext'
+import { Btn, MANAGEMENT_ROLES, Modal, SearchInput } from '../components/ui'
 
 const OUTCOMES = [
   'NEW_ENQUIRY',
@@ -34,12 +35,15 @@ const emptyForm = {
 }
 
 export default function Calls() {
+  const { user } = useAuth()
+  const canRemove = MANAGEMENT_ROLES.includes(user?.role)
   const [searchParams] = useSearchParams()
   const [calls, setCalls] = useState([])
   const [clients, setClients] = useState([])
   const [form, setForm] = useState(emptyForm)
   const [showForm, setShowForm] = useState(false)
   const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
   const [q, setQ] = useState('')
 
   async function load() {
@@ -86,6 +90,20 @@ export default function Calls() {
       await load()
     } catch (err) {
       setError(err.message)
+    }
+  }
+
+  async function removeCall(call) {
+    if (!window.confirm('Delete this call log entry?')) return
+    setError('')
+    setBusyId(call.id)
+    try {
+      await api(`/calls/${call.id}`, { method: 'DELETE' })
+      await load()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusyId('')
     }
   }
 
@@ -249,6 +267,7 @@ export default function Calls() {
               <th className="px-4 py-3 font-medium">Client</th>
               <th className="px-4 py-3 font-medium">Outcome</th>
               <th className="px-4 py-3 font-medium">Handler</th>
+              {canRemove && <th className="px-4 py-3 font-medium" />}
             </tr>
           </thead>
           <tbody>
@@ -271,6 +290,19 @@ export default function Calls() {
                 <td className="px-4 py-3 text-slate-600">
                   {call.handler?.firstName} {call.handler?.lastName}
                 </td>
+                {canRemove && (
+                  <td className="px-4 py-3 text-right">
+                    <Btn
+                      variant="small"
+                      className="text-red-700 border-red-200 hover:bg-red-50"
+                      loading={busyId === call.id}
+                      disabled={Boolean(busyId)}
+                      onClick={() => removeCall(call)}
+                    >
+                      Delete
+                    </Btn>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

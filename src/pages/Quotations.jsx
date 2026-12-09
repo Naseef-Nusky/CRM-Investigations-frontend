@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { clientPath } from '../lib/refs'
+import { useAuth } from '../context/AuthContext'
 import {
   Alert,
   Badge,
   Btn,
   Field,
+  MANAGEMENT_ROLES,
   Modal,
   PageHeader,
   Table,
@@ -25,6 +27,8 @@ const emptyForm = { serviceId: '', amount: '', details: '', enquiryId: '', follo
 const STATUSES = ['ISSUED', 'ACCEPTED', 'DECLINED', 'EXPIRED']
 
 export default function Quotations() {
+  const { user } = useAuth()
+  const canRemove = MANAGEMENT_ROLES.includes(user?.role)
   const [quotations, setQuotations] = useState([])
   const [services, setServices] = useState([])
   const [enquiries, setEnquiries] = useState([])
@@ -90,6 +94,14 @@ export default function Quotations() {
       await api(`/quotations/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: next }) })
       await load()
     })
+  }
+
+  async function removeQuote(q) {
+    if (!window.confirm(`Delete quotation for ${q.service?.name || 'service'} (${money(q.amount)})?`)) return
+    await action.run(async () => {
+      await api(`/quotations/${q.id}`, { method: 'DELETE' })
+      await load()
+    }, 'Quotation deleted')
   }
 
   return (
@@ -208,6 +220,19 @@ export default function Quotations() {
                   </button>{' '}
                   <button type="button" disabled={action.busy} onClick={() => setQuoteStatus(q.id, 'DECLINED')} className={btnSmall}>
                     Decline
+                  </button>
+                </>
+              )}
+              {canRemove && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    disabled={action.busy}
+                    onClick={() => removeQuote(q)}
+                    className={`${btnSmall} text-red-700`}
+                  >
+                    Delete
                   </button>
                 </>
               )}

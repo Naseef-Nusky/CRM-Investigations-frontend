@@ -5,6 +5,7 @@ import { PageMetaProvider, usePageMeta } from '../context/PageMetaContext'
 import { api } from '../lib/api'
 import { casePath, clientPath, isCaseRef, isClientRef, isOpaqueId } from '../lib/refs'
 import MobileTabBar from './MobileTabBar'
+import NotificationBell from './NotificationBell'
 import { FieldIcon, Loading } from './ui'
 
 function Icon({ name }) {
@@ -78,6 +79,7 @@ const ALL_MODULES = [
     roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN', 'ACCOUNTS', 'INVESTIGATOR'],
     lists: [
       { label: 'Overview', to: '/' },
+      { label: 'Notifications', to: '/notifications' },
       { label: 'Reminders due', to: '/reminders', roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN', 'ACCOUNTS'] },
     ],
   },
@@ -146,6 +148,7 @@ const ALL_MODULES = [
     lists: [
       { label: 'Emails', to: '/emails' },
       { label: 'Reminders', to: '/reminders' },
+      { label: 'Notifications', to: '/notifications' },
     ],
   },
   {
@@ -175,6 +178,9 @@ function matchModule(pathname, modules) {
   if (pathname.startsWith('/enquiries')) return list.find((m) => m.id === 'calls') || list[0]
   if (pathname.startsWith('/services')) return list.find((m) => m.id === 'quotes') || list[0]
   if (pathname.startsWith('/reminders')) return list.find((m) => m.id === 'comms') || list[0]
+  if (pathname.startsWith('/notifications')) {
+    return list.find((m) => m.id === 'comms') || list.find((m) => m.id === 'dashboard') || list[0]
+  }
   return list[0] || ALL_MODULES[0]
 }
 
@@ -348,19 +354,22 @@ function LayoutShell() {
               {user?.organization?.name || 'Investigators CRM'}
             </p>
           </div>
-          <Link
-            to="/calls"
-            className="hidden sm:inline-flex items-center rounded-full bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-strong)] text-white text-sm font-medium px-3 py-1.5 shrink-0"
-          >
-            New Call
-          </Link>
-          <Link
-            to="/cases"
-            className="inline-flex items-center rounded-full border border-[var(--crm-border)] bg-white text-sm font-medium px-3 py-1.5 hover:bg-[var(--crm-bg)] shrink-0 active:scale-[0.98]"
-          >
-            <span className="sm:hidden">+ Case</span>
-            <span className="hidden sm:inline">+ New Case</span>
-          </Link>
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-2 sm:gap-3">
+            <NotificationBell />
+            <Link
+              to="/calls"
+              className="hidden sm:inline-flex h-9 items-center justify-center rounded-full bg-[var(--crm-accent)] hover:bg-[var(--crm-accent-strong)] text-white text-sm font-medium px-4"
+            >
+              New Call
+            </Link>
+            <Link
+              to="/cases"
+              className="inline-flex h-9 items-center justify-center rounded-full border border-[var(--crm-border)] bg-white text-sm font-medium px-4 hover:bg-[var(--crm-bg)] active:scale-[0.98]"
+            >
+              <span className="sm:hidden">+ Case</span>
+              <span className="hidden sm:inline">+ New Case</span>
+            </Link>
+          </div>
         </header>
 
         {mobileNav && (

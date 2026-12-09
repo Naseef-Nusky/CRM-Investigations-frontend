@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { clientPath } from '../lib/refs'
-import { Btn, Modal } from '../components/ui'
+import { useAuth } from '../context/AuthContext'
+import { Btn, MANAGEMENT_ROLES, Modal } from '../components/ui'
 
 const emptyForm = {
   clientId: '',
@@ -13,11 +14,14 @@ const emptyForm = {
 }
 
 export default function Enquiries() {
+  const { user } = useAuth()
+  const canRemove = MANAGEMENT_ROLES.includes(user?.role)
   const [enquiries, setEnquiries] = useState([])
   const [clients, setClients] = useState([])
   const [services, setServices] = useState([])
   const [showForm, setShowForm] = useState(false)
   const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
   const [form, setForm] = useState(emptyForm)
 
   async function load() {
@@ -61,6 +65,20 @@ export default function Enquiries() {
     setShowForm(false)
     setForm(emptyForm)
     setError('')
+  }
+
+  async function removeEnquiry(e) {
+    if (!window.confirm(`Delete enquiry for ${e.client?.fullName || 'client'}? Linked quotations will also be removed.`)) return
+    setError('')
+    setBusyId(e.id)
+    try {
+      await api(`/enquiries/${e.id}`, { method: 'DELETE' })
+      await load()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusyId('')
+    }
   }
 
   return (
@@ -131,6 +149,8 @@ export default function Enquiries() {
         </div>
       </Modal>
 
+      {error && !showForm && <p className="text-sm text-red-600">{error}</p>}
+
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50 text-slate-500 border-b">
@@ -140,6 +160,7 @@ export default function Enquiries() {
               <th className="px-4 py-3 font-medium">Service</th>
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 font-medium">Created</th>
+              {canRemove && <th className="px-4 py-3 font-medium" />}
             </tr>
           </thead>
           <tbody>
@@ -156,6 +177,19 @@ export default function Enquiries() {
                 <td className="px-4 py-3 text-slate-600">
                   {new Date(e.createdAt).toLocaleDateString()}
                 </td>
+                {canRemove && (
+                  <td className="px-4 py-3 text-right">
+                    <Btn
+                      variant="small"
+                      className="text-red-700 border-red-200 hover:bg-red-50"
+                      loading={busyId === e.id}
+                      disabled={Boolean(busyId)}
+                      onClick={() => removeEnquiry(e)}
+                    >
+                      Delete
+                    </Btn>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

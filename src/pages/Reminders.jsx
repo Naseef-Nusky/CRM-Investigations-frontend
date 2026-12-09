@@ -79,6 +79,14 @@ export default function Reminders() {
     })
   }
 
+  async function removeReminder(r) {
+    if (!window.confirm(`Delete reminder “${r.title}”?`)) return
+    await action.run(async () => {
+      await api(`/reminders/${r.id}`, { method: 'DELETE' })
+      await load()
+    }, 'Reminder deleted')
+  }
+
   const now = Date.now()
 
   return (
@@ -206,12 +214,20 @@ export default function Reminders() {
               <Td>
                 <Badge status={done ? 'COMPLETED' : overdue ? 'OVERDUE' : 'OPEN'} tone={done ? 'green' : overdue ? 'red' : 'sky'} />
               </Td>
-              <Td>
+              <Td className="whitespace-nowrap space-x-1">
                 {!done && (
                   <button type="button" disabled={action.busy} onClick={() => complete(r.id)} className={btnSmall}>
                     Complete
                   </button>
                 )}
+                <button
+                  type="button"
+                  disabled={action.busy}
+                  onClick={() => removeReminder(r)}
+                  className={`${btnSmall} text-red-700`}
+                >
+                  Delete
+                </button>
               </Td>
             </Tr>
           )

@@ -970,7 +970,7 @@ function Invoices({ inv, reload }) {
 
 /* ---------------------------------- Documents -------------------------------- */
 
-function Documents({ inv }) {
+function Documents({ inv, isManagement }) {
   const [showForm, setShowForm] = useState(false)
   const [documents, setDocuments] = useState([])
   const [file, setFile] = useState(null)
@@ -1075,6 +1075,22 @@ function Documents({ inv }) {
                 <button type="button" onClick={() => action.run(() => apiDownload(`/documents/${d.id}/download`, d.title))} className={btnSmall}>
                   Download
                 </button>
+                {isManagement && (
+                  <button
+                    type="button"
+                    disabled={action.busy}
+                    onClick={() => {
+                      if (!window.confirm(`Delete document “${d.title}”?`)) return
+                      action.run(async () => {
+                        await api(`/documents/${d.id}`, { method: 'DELETE' })
+                        await loadDocs()
+                      }, 'Document deleted')
+                    }}
+                    className={`${btnSmall} text-red-700`}
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
             </Td>
           </Tr>
@@ -1093,7 +1109,7 @@ function Documents({ inv }) {
 
 /* ---------------------------------- Evidence --------------------------------- */
 
-function Evidence({ inv, reload }) {
+function Evidence({ inv, reload, isManagement }) {
   const [showForm, setShowForm] = useState(false)
   const [file, setFile] = useState(null)
   const [title, setTitle] = useState('')
@@ -1190,6 +1206,22 @@ function Evidence({ inv, reload }) {
                 >
                   Download
                 </button>
+                {isManagement && (
+                  <button
+                    type="button"
+                    disabled={action.busy}
+                    onClick={() => {
+                      if (!window.confirm(`Delete evidence “${e.title}”?`)) return
+                      action.run(async () => {
+                        await api(`/investigations/${encodeURIComponent(inv.reference)}/evidence/${e.id}`, { method: 'DELETE' })
+                        await reload()
+                      }, 'Evidence deleted')
+                    }}
+                    className={`${btnSmall} text-red-700`}
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
             </Td>
           </Tr>

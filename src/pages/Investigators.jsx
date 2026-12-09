@@ -17,6 +17,7 @@ import {
   PhoneLink,
   fmtDate,
   inputCls,
+  PasswordInput,
   useAction,
 } from '../components/ui'
 
@@ -161,7 +162,7 @@ export default function Investigators() {
               </Field>
             ))}
             <Field label="Temporary password * (min 12 characters)">
-              <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={inputCls} />
+              <PasswordInput value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={inputCls} />
             </Field>
             <Field label="Notes" className="md:col-span-2">
               <textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={inputCls} />

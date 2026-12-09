@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api, setAccessToken, USER_KEY } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
-import { Spinner } from '../components/ui'
+import { PasswordInput, Spinner } from '../components/ui'
 
 const DOMAIN_SUFFIX = import.meta.env.VITE_APP_DOMAIN_SUFFIX || 'trial.investigatorscrm.com'
 
@@ -262,9 +262,8 @@ export default function Signup() {
                 <label className={label} htmlFor="password">
                   Password
                 </label>
-                <input
+                <PasswordInput
                   id="password"
-                  type="password"
                   required
                   minLength={12}
                   autoComplete="new-password"

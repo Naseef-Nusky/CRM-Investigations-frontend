@@ -117,7 +117,9 @@ function InvestigatorDashboard({ data, user, ready }) {
         </h2>
         <p className="mt-1 text-sm text-slate-300">Your assigned cases and outstanding work.</p>
         {data.unreadNotifications > 0 && (
-          <p className="mt-3 text-sm text-amber-200">{data.unreadNotifications} unread notification(s)</p>
+          <Link to="/notifications" className="mt-3 inline-block text-sm text-amber-200 hover:underline">
+            {data.unreadNotifications} unread notification(s) — view
+          </Link>
         )}
       </header>
 
@@ -202,25 +204,29 @@ export default function Dashboard() {
           <p className="mt-1 max-w-xl text-sm text-slate-300">
             Here is what needs attention across cases, calls, and finance today.
           </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Link
-              to="/calls"
-              className="inline-flex items-center rounded-full bg-[var(--crm-accent)] px-3.5 py-1.5 text-sm font-medium text-[var(--crm-rail)] transition hover:bg-[#19b4d2] active:scale-[0.98]"
-            >
-              New call
-            </Link>
-            <Link
-              to="/cases"
-              className="inline-flex items-center rounded-full border border-white/20 bg-white/5 px-3.5 py-1.5 text-sm font-medium text-white transition hover:bg-white/10 active:scale-[0.98]"
-            >
-              Open cases
-            </Link>
-            <Link
-              to="/clients"
-              className="inline-flex items-center rounded-full border border-white/20 bg-white/5 px-3.5 py-1.5 text-sm font-medium text-white transition hover:bg-white/10 active:scale-[0.98]"
-            >
-              Clients
-            </Link>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            {[
+              ['/calls', 'New call', true],
+              ['/cases', 'Open cases', false],
+              ['/clients', 'Clients', false],
+              [
+                '/notifications',
+                data.unreadNotifications ? `Notifications (${data.unreadNotifications})` : 'Notifications',
+                false,
+              ],
+            ].map(([to, text, primary]) => (
+              <Link
+                key={to}
+                to={to}
+                className={`inline-flex h-9 min-w-[7.5rem] items-center justify-center rounded-full px-4 text-sm font-medium transition active:scale-[0.98] ${
+                  primary
+                    ? 'bg-[var(--crm-accent)] text-[var(--crm-rail)] hover:bg-[#19b4d2]'
+                    : 'border border-white/20 bg-white/5 text-white hover:bg-white/10'
+                }`}
+              >
+                {text}
+              </Link>
+            ))}
           </div>
         </div>
       </header>

@@ -17,6 +17,7 @@ import Investigators from './pages/Investigators'
 import Finance from './pages/Finance'
 import Emails from './pages/Emails'
 import Reminders from './pages/Reminders'
+import Notifications from './pages/Notifications'
 import Settings from './pages/Settings'
 
 export default function App() {
@@ -47,6 +48,7 @@ export default function App() {
             <Route path="finance" element={<Finance />} />
             <Route path="emails" element={<Emails />} />
             <Route path="reminders" element={<Reminders />} />
+            <Route path="notifications" element={<Notifications />} />
             <Route path="settings" element={<Settings />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
