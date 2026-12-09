@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { api, setAccessToken } from '../lib/api'
+import { api, setAccessToken, USER_KEY } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
+import { Spinner } from '../components/ui'
 
 const DOMAIN_SUFFIX = import.meta.env.VITE_APP_DOMAIN_SUFFIX || 'trial.investigatorscrm.com'
 
@@ -85,7 +86,7 @@ export default function Signup() {
         }),
       })
       setAccessToken(res.data.accessToken)
-      localStorage.setItem('user', JSON.stringify(res.data.user))
+      localStorage.setItem(USER_KEY, JSON.stringify(res.data.user))
       navigate('/')
       window.location.reload()
     } catch (err) {
@@ -304,8 +305,10 @@ export default function Signup() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full rounded-md bg-[#8fd6ea] hover:bg-[#6ec8e0] text-slate-900 font-bold tracking-wide uppercase py-3.5 text-sm disabled:opacity-60 mt-1"
+                aria-busy={submitting || undefined}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#8fd6ea] hover:bg-[#6ec8e0] text-slate-900 font-bold tracking-wide uppercase py-3.5 text-sm disabled:opacity-60 mt-1"
               >
+                {submitting ? <Spinner className="w-4 h-4" /> : null}
                 {submitting ? 'Starting trial…' : 'Start Trial'}
               </button>
             </form>

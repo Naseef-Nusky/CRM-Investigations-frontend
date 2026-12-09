@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
+import { clientPath } from '../lib/refs'
 import {
   Alert,
   Badge,
+  Btn,
   Field,
+  Modal,
   PageHeader,
-  Panel,
   Table,
   Td,
   Tr,
-  btnPrimary,
   btnSmall,
   fmtDate,
   fmtDateTime,
@@ -51,6 +52,12 @@ export default function Quotations() {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setForm(emptyForm)
+    action.setError('')
+  }
+
   function onServiceChange(serviceId) {
     const svc = services.find((s) => s.id === serviceId)
     setForm((prev) => ({
@@ -88,9 +95,9 @@ export default function Quotations() {
   return (
     <div className="space-y-6">
       <PageHeader title="Quotations" subtitle="Issued quotes and their outcome.">
-        <button type="button" onClick={() => setShowForm((v) => !v)} className={btnPrimary}>
-          {showForm ? 'Close' : 'New quotation'}
-        </button>
+        <Btn icon="plus" onClick={() => setShowForm(true)}>
+          New quotation
+        </Btn>
       </PageHeader>
       <Alert error={loadError} />
 
@@ -106,8 +113,20 @@ export default function Quotations() {
         </select>
       </div>
 
-      {showForm && (
-        <Panel title="Create quotation">
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Create quotation"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="plus" loading={action.busy} disabled={action.busy || !form.serviceId || form.amount === ''} onClick={create}>
+              {action.busy ? 'Saving…' : 'Save quotation'}
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Field label="Service *">
               <select value={form.serviceId} onChange={(e) => onServiceChange(e.target.value)} className={inputCls}>
@@ -139,14 +158,10 @@ export default function Quotations() {
               <textarea rows={3} value={form.details} onChange={(e) => set('details', e.target.value)} className={inputCls} />
             </Field>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={action.error} />
-            <button type="button" disabled={action.busy || !form.serviceId || form.amount === ''} onClick={create} className={btnPrimary}>
-              {action.busy ? 'Saving…' : 'Save quotation'}
-            </button>
           </div>
-        </Panel>
-      )}
+      </Modal>
 
       {!showForm && <Alert error={action.error} />}
 
@@ -160,7 +175,7 @@ export default function Quotations() {
             <Td className="font-medium text-slate-900">{q.service?.name || '—'}</Td>
             <Td>
               {q.enquiry?.client ? (
-                <Link to={`/clients/${q.enquiry.client.id}`} className="hover:underline">
+                <Link to={clientPath(q.enquiry.client)} className="hover:underline">
                   {q.enquiry.client.fullName}
                 </Link>
               ) : (
@@ -176,6 +191,16 @@ export default function Quotations() {
             <Td>{fmtDateTime(q.followUpAt)}</Td>
             <Td>{fmtDate(q.createdAt)}</Td>
             <Td className="whitespace-nowrap">
+              <button
+                type="button"
+                disabled={action.busy}
+                onClick={() =>
+                  action.run(() => api(`/quotations/${q.id}/send`, { method: 'POST', body: '{}' }), 'Quotation emailed')
+                }
+                className={btnSmall}
+              >
+                Email
+              </button>{' '}
               {q.status === 'ISSUED' && (
                 <>
                   <button type="button" disabled={action.busy} onClick={() => setQuoteStatus(q.id, 'ACCEPTED')} className={btnSmall}>

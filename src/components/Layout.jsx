@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { PageMetaProvider, usePageMeta } from '../context/PageMetaContext'
 import { api } from '../lib/api'
+import { casePath, clientPath, isCaseRef, isClientRef, isOpaqueId } from '../lib/refs'
 import MobileTabBar from './MobileTabBar'
+import { FieldIcon, Loading } from './ui'
 
 function Icon({ name }) {
   const common = 'w-5 h-5'
@@ -66,21 +69,23 @@ function Icon({ name }) {
   }
 }
 
-const MODULES = [
+const ALL_MODULES = [
   {
     id: 'dashboard',
     label: 'Dashboard',
     to: '/',
     end: true,
+    roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN', 'ACCOUNTS', 'INVESTIGATOR'],
     lists: [
       { label: 'Overview', to: '/' },
-      { label: 'Reminders due', to: '/reminders' },
+      { label: 'Reminders due', to: '/reminders', roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN', 'ACCOUNTS'] },
     ],
   },
   {
     id: 'clients',
     label: 'Clients',
     to: '/clients',
+    roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN', 'ACCOUNTS'],
     lists: [
       { label: 'All clients', to: '/clients' },
       { label: 'New enquiry', to: '/enquiries' },
@@ -90,6 +95,7 @@ const MODULES = [
     id: 'calls',
     label: 'Calls',
     to: '/calls',
+    roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN', 'ACCOUNTS'],
     lists: [
       { label: 'Call log', to: '/calls' },
       { label: 'Callbacks', to: '/calls?callbacks=true' },
@@ -100,17 +106,19 @@ const MODULES = [
     id: 'cases',
     label: 'Cases',
     to: '/cases',
+    roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN', 'ACCOUNTS', 'INVESTIGATOR'],
     lists: [
       { label: 'All cases', to: '/cases' },
-      { label: 'Ready for allocation', to: '/cases?status=READY_FOR_ALLOCATION' },
+      { label: 'Ready for allocation', to: '/cases?status=READY_FOR_ALLOCATION', roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN'] },
       { label: 'In progress', to: '/cases?status=IN_PROGRESS' },
-      { label: 'Management review', to: '/cases?status=MANAGEMENT_REVIEW' },
+      { label: 'Management review', to: '/cases?status=MANAGEMENT_REVIEW', roles: ['SUPER_ADMIN', 'MANAGEMENT'] },
     ],
   },
   {
     id: 'quotes',
     label: 'Quotes',
     to: '/quotations',
+    roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN', 'ACCOUNTS'],
     lists: [
       { label: 'Quotations', to: '/quotations' },
       { label: 'Services', to: '/services' },
@@ -120,18 +128,21 @@ const MODULES = [
     id: 'investigators',
     label: 'Investigators',
     to: '/investigators',
+    roles: ['SUPER_ADMIN', 'MANAGEMENT'],
     lists: [{ label: 'Investigator directory', to: '/investigators' }],
   },
   {
     id: 'finance',
     label: 'Finance',
     to: '/finance',
+    roles: ['SUPER_ADMIN', 'MANAGEMENT', 'ACCOUNTS'],
     lists: [{ label: 'Payments & invoices', to: '/finance' }],
   },
   {
     id: 'comms',
     label: 'Comms',
     to: '/emails',
+    roles: ['SUPER_ADMIN', 'MANAGEMENT', 'OFFICE_ADMIN', 'ACCOUNTS'],
     lists: [
       { label: 'Emails', to: '/emails' },
       { label: 'Reminders', to: '/reminders' },
@@ -141,6 +152,7 @@ const MODULES = [
     id: 'settings',
     label: 'Configuration',
     to: '/settings',
+    roles: ['SUPER_ADMIN', 'MANAGEMENT'],
     lists: [
       { label: 'Settings', to: '/settings' },
       { label: 'Services catalogue', to: '/services' },
@@ -148,23 +160,41 @@ const MODULES = [
   },
 ]
 
-function matchModule(pathname) {
-  if (pathname === '/') return MODULES[0]
-  const hit = MODULES.find((m) => m.to !== '/' && pathname.startsWith(m.to))
-  if (hit) return hit
-  if (pathname.startsWith('/enquiries')) return MODULES.find((m) => m.id === 'calls')
-  if (pathname.startsWith('/services')) return MODULES.find((m) => m.id === 'quotes')
-  if (pathname.startsWith('/reminders')) return MODULES.find((m) => m.id === 'comms')
-  return MODULES[0]
+function modulesForRole(role) {
+  return ALL_MODULES.filter((m) => !m.roles || m.roles.includes(role)).map((m) => ({
+    ...m,
+    lists: (m.lists || []).filter((l) => !l.roles || l.roles.includes(role)),
+  }))
 }
 
-function breadcrumb(pathname) {
+function matchModule(pathname, modules) {
+  const list = modules || ALL_MODULES
+  if (pathname === '/') return list[0] || ALL_MODULES[0]
+  const hit = list.find((m) => m.to !== '/' && pathname.startsWith(m.to))
+  if (hit) return hit
+  if (pathname.startsWith('/enquiries')) return list.find((m) => m.id === 'calls') || list[0]
+  if (pathname.startsWith('/services')) return list.find((m) => m.id === 'quotes') || list[0]
+  if (pathname.startsWith('/reminders')) return list.find((m) => m.id === 'comms') || list[0]
+  return list[0] || ALL_MODULES[0]
+}
+
+function breadcrumb(pathname, crumb) {
   if (pathname === '/') return 'Dashboard'
   const parts = pathname.split('/').filter(Boolean)
   return parts
-    .map((p) => {
+    .map((p, index) => {
       const decoded = decodeURIComponent(p)
-      if (/^INV-\d{4}-\d+$/i.test(decoded)) return decoded.toUpperCase()
+      if (isClientRef(decoded) || isCaseRef(decoded)) return decoded.toUpperCase()
+      // Never show raw database ids in the header (e.g. cmxeeke1m0022u5el9pgr60p4)
+      if (isOpaqueId(decoded)) {
+        if (crumb) return crumb
+        if (parts[0] === 'clients') return 'Client'
+        if (parts[0] === 'cases') return 'Case'
+        return 'Detail'
+      }
+      if (index === parts.length - 1 && crumb && (parts[0] === 'clients' || parts[0] === 'cases')) {
+        return crumb
+      }
       return decoded
         .replace(/-/g, ' ')
         .replace(/^./, (c) => c.toUpperCase())
@@ -172,8 +202,9 @@ function breadcrumb(pathname) {
     .join(' › ')
 }
 
-export default function Layout() {
+function LayoutShell() {
   const { user, logout } = useAuth()
+  const { crumb } = usePageMeta()
   const navigate = useNavigate()
   const location = useLocation()
   const [q, setQ] = useState('')
@@ -181,7 +212,10 @@ export default function Layout() {
   const [searching, setSearching] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
 
-  const active = useMemo(() => matchModule(location.pathname), [location.pathname])
+  const modules = useMemo(() => modulesForRole(user?.role), [user?.role])
+  const active = useMemo(() => matchModule(location.pathname, modules), [location.pathname, modules])
+  const crumbs = useMemo(() => breadcrumb(location.pathname, crumb), [location.pathname, crumb])
+  const canGlobalSearch = user?.role !== 'INVESTIGATOR'
 
   async function handleLogout() {
     await logout()
@@ -220,7 +254,7 @@ export default function Layout() {
           </span>
         </div>
         <nav className="min-h-0 flex-1 py-2 space-y-1 overflow-y-auto">
-          {MODULES.map((m) => {
+          {modules.map((m) => {
             const isActive = active?.id === m.id
             return (
               <NavLink
@@ -254,8 +288,12 @@ export default function Layout() {
             </p>
           )}
         </div>
+        {canGlobalSearch && (
         <div className="shrink-0 px-3 py-3 border-b border-[var(--crm-border)]">
-          <form onSubmit={runSearch}>
+          <form onSubmit={runSearch} className="relative">
+            <span className="pointer-events-none absolute inset-y-0 left-0 flex w-8 items-center justify-center text-[var(--crm-muted)]">
+              <FieldIcon name="search" className="w-3.5 h-3.5" />
+            </span>
             <input
               value={q}
               onChange={(e) => {
@@ -263,10 +301,11 @@ export default function Layout() {
                 if (e.target.value.trim().length < 2) setResults(null)
               }}
               placeholder={`Search ${active?.label?.toLowerCase() || 'CRM'}…`}
-              className="w-full rounded border border-[var(--crm-border)] bg-[var(--crm-bg)] px-2.5 py-1.5 text-sm"
+              className="w-full rounded border border-[var(--crm-border)] bg-[var(--crm-bg)] pl-8 pr-2.5 py-1.5 text-sm"
             />
           </form>
         </div>
+        )}
         <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
           {(active?.lists || []).map((item) => (
             <NavLink
@@ -299,11 +338,11 @@ export default function Layout() {
         <header className="min-h-14 shrink-0 border-b border-[var(--crm-border)] bg-white/95 backdrop-blur-md flex items-center gap-2 sm:gap-3 px-3 md:px-4 sticky top-0 z-20">
           <div className="min-w-0 flex-1">
             <p className="hidden md:block text-xs text-[var(--crm-muted)] truncate">
-              Investigators CRM › {breadcrumb(location.pathname)}
+              Investigators CRM › {crumbs}
             </p>
             <p className="text-[15px] md:text-sm font-semibold truncate">
               <span className="lg:hidden">{active?.label}</span>
-              <span className="hidden lg:inline">{breadcrumb(location.pathname)}</span>
+              <span className="hidden lg:inline">{crumbs}</span>
             </p>
             <p className="md:hidden text-[11px] text-[var(--crm-muted)] truncate">
               {user?.organization?.name || 'Investigators CRM'}
@@ -346,7 +385,7 @@ export default function Layout() {
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <div className="px-3 py-3 border-b border-[var(--crm-border)] md:hidden space-y-1">
                   <p className="px-1 mb-1 text-[10px] uppercase tracking-[0.16em] text-[var(--crm-muted)]">Modules</p>
-                  {MODULES.map((m) => (
+                  {modules.map((m) => (
                     <NavLink
                       key={m.id}
                       to={m.to}
@@ -368,7 +407,10 @@ export default function Layout() {
                   <p className="px-1 text-[10px] uppercase tracking-[0.16em] text-[var(--crm-muted)]">
                     {active?.label || 'Workspace'}
                   </p>
-                  <form onSubmit={runSearch}>
+                  <form onSubmit={runSearch} className="relative">
+                    <span className="pointer-events-none absolute inset-y-0 left-0 flex w-8 items-center justify-center text-[var(--crm-muted)]">
+                      <FieldIcon name="search" className="w-3.5 h-3.5" />
+                    </span>
                     <input
                       value={q}
                       onChange={(e) => {
@@ -376,7 +418,7 @@ export default function Layout() {
                         if (e.target.value.trim().length < 2) setResults(null)
                       }}
                       placeholder={`Search ${active?.label?.toLowerCase() || 'CRM'}…`}
-                      className="w-full rounded border border-[var(--crm-border)] bg-[var(--crm-bg)] px-2.5 py-1.5 text-sm"
+                      className="w-full rounded border border-[var(--crm-border)] bg-[var(--crm-bg)] pl-8 pr-2.5 py-1.5 text-sm"
                     />
                   </form>
                   <div className="space-y-0.5">
@@ -422,24 +464,36 @@ export default function Layout() {
               {(results.clients || []).map((c) => (
                 <Link
                   key={c.id}
-                  to={`/clients/${c.id}`}
+                  to={clientPath(c)}
                   onClick={() => setResults(null)}
                   className="block py-1.5 hover:underline"
                 >
+                  {c.reference ? `${c.reference} · ` : ''}
                   {c.fullName} · {c.telephone || c.email || '—'}
                 </Link>
               ))}
               {(results.investigations || []).map((i) => (
                 <Link
                   key={i.id}
-                  to={`/cases/${encodeURIComponent(i.reference)}`}
+                  to={casePath(i)}
                   onClick={() => setResults(null)}
                   className="block py-1.5 hover:underline"
                 >
                   {i.reference} · {i.client?.fullName} · {i.status}
                 </Link>
               ))}
-              {searching && <p className="text-[var(--crm-muted)]">Searching…</p>}
+              {(results.calls || []).map((c) => (
+                <Link
+                  key={c.id}
+                  to="/calls"
+                  onClick={() => setResults(null)}
+                  className="block py-1.5 hover:underline"
+                >
+                  Call · {c.personSpokenTo || c.telephone || '—'}
+                  {c.client?.fullName ? ` · ${c.client.fullName}` : ''}
+                </Link>
+              ))}
+              {searching && <Loading label="Searching…" size="sm" className="text-[var(--crm-muted)]" />}
             </div>
           )}
           <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-5 md:py-6">
@@ -447,8 +501,16 @@ export default function Layout() {
           </div>
         </main>
 
-        <MobileTabBar moreActive={Boolean(moreActive)} onMore={() => setMobileNav(true)} />
+        <MobileTabBar moreActive={Boolean(moreActive)} onMore={() => setMobileNav(true)} role={user?.role} />
       </div>
     </div>
+  )
+}
+
+export default function Layout() {
+  return (
+    <PageMetaProvider>
+      <LayoutShell />
+    </PageMetaProvider>
   )
 }

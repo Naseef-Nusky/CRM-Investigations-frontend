@@ -1,12 +1,18 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { api, setAccessToken, getAccessToken } from '../lib/api'
+import {
+  api,
+  setAccessToken,
+  clearSessionStorage,
+  restoreSession,
+  USER_KEY,
+} from '../lib/api'
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('user') || 'null')
+      return JSON.parse(localStorage.getItem(USER_KEY) || localStorage.getItem('user') || 'null')
     } catch {
       return null
     }
@@ -15,18 +21,12 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     async function bootstrap() {
-      if (!getAccessToken()) {
-        setLoading(false)
-        return
-      }
       try {
-        const res = await api('/auth/me')
-        setUser(res.data.user)
-        localStorage.setItem('user', JSON.stringify(res.data.user))
+        const next = await restoreSession()
+        setUser(next)
       } catch {
-        setAccessToken(null)
+        clearSessionStorage()
         setUser(null)
-        localStorage.removeItem('user')
       } finally {
         setLoading(false)
       }
@@ -45,7 +45,7 @@ export function AuthProvider({ children }) {
     })
     setAccessToken(res.data.accessToken)
     setUser(res.data.user)
-    localStorage.setItem('user', JSON.stringify(res.data.user))
+    localStorage.setItem(USER_KEY, JSON.stringify(res.data.user))
     return res.data.user
   }
 
@@ -55,15 +55,14 @@ export function AuthProvider({ children }) {
     } catch {
       // ignore
     }
-    setAccessToken(null)
+    clearSessionStorage()
     setUser(null)
-    localStorage.removeItem('user')
   }
 
   async function refreshUser() {
     const res = await api('/auth/me')
     setUser(res.data.user)
-    localStorage.setItem('user', JSON.stringify(res.data.user))
+    localStorage.setItem(USER_KEY, JSON.stringify(res.data.user))
     return res.data.user
   }
 

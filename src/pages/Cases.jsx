@@ -4,14 +4,15 @@ import { api } from '../lib/api'
 import {
   Alert,
   Badge,
+  Btn,
   CASE_STATUSES,
   Field,
+  Modal,
   PageHeader,
-  Panel,
+  SearchInput,
   Table,
   Td,
   Tr,
-  btnPrimary,
   btnSecondary,
   fmtDate,
   inputCls,
@@ -22,6 +23,7 @@ import {
 } from '../components/ui'
 
 const emptyForm = { clientId: '', serviceId: '', quotedPrice: '', agreedPrice: '', instructions: '' }
+const emptyService = { name: '', standardPrice: '' }
 
 export default function Cases() {
   const [searchParams] = useSearchParams()
@@ -33,8 +35,11 @@ export default function Cases() {
   const [q, setQ] = useState('')
   const [form, setForm] = useState({ ...emptyForm, clientId: prefillClient })
   const [showForm, setShowForm] = useState(Boolean(prefillClient))
+  const [showNewService, setShowNewService] = useState(false)
+  const [newService, setNewService] = useState(emptyService)
   const [loadError, setLoadError] = useState('')
   const action = useAction()
+  const serviceAction = useAction()
 
   async function load(s = status, search = q) {
     const query = new URLSearchParams({ limit: '100' })
@@ -44,26 +49,76 @@ export default function Cases() {
     setCases(res.data.investigations)
   }
 
+  async function loadServices() {
+    const r = await api('/services?active=true&limit=200')
+    setServices(r.data.services || [])
+    return r.data.services || []
+  }
+
   useEffect(() => {
     load().catch((err) => setLoadError(err.message))
   }, [status])
 
   useEffect(() => {
     api('/clients?limit=100').then((r) => setClients(r.data.clients)).catch(() => {})
-    api('/services?active=true&limit=200').then((r) => setServices(r.data.services)).catch(() => {})
+    loadServices().catch(() => {})
   }, [])
 
   function set(key, value) {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setForm({ ...emptyForm, clientId: prefillClient })
+    setShowNewService(false)
+    setNewService(emptyService)
+    action.setError('')
+    serviceAction.setError('')
+  }
+
   function onServiceChange(serviceId) {
+    if (serviceId === '__new__') {
+      setShowNewService(true)
+      setForm((prev) => ({ ...prev, serviceId: '' }))
+      return
+    }
     const svc = services.find((s) => s.id === serviceId)
+    setShowNewService(false)
     setForm((prev) => ({
       ...prev,
       serviceId,
       quotedPrice: prev.quotedPrice === '' && svc?.standardPrice != null ? String(svc.standardPrice) : prev.quotedPrice,
     }))
+  }
+
+  async function addService() {
+    await serviceAction.run(async () => {
+      const name = newService.name.trim()
+      if (!name) throw new Error('Service name is required')
+      const res = await api('/services', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          standardPrice: numOrNull(newService.standardPrice),
+          isActive: true,
+        }),
+      })
+      const created = res.data.service
+      const list = await loadServices()
+      const selected = list.find((s) => s.id === created.id) || created
+      setServices((prev) => (prev.some((s) => s.id === selected.id) ? prev : [...prev, selected]))
+      setForm((prev) => ({
+        ...prev,
+        serviceId: selected.id,
+        quotedPrice:
+          prev.quotedPrice === '' && selected.standardPrice != null
+            ? String(selected.standardPrice)
+            : prev.quotedPrice,
+      }))
+      setNewService(emptyService)
+      setShowNewService(false)
+    })
   }
 
   async function create() {
@@ -80,6 +135,8 @@ export default function Cases() {
       })
       setForm(emptyForm)
       setShowForm(false)
+      setShowNewService(false)
+      setNewService(emptyService)
       await load()
     })
   }
@@ -87,9 +144,9 @@ export default function Cases() {
   return (
     <div className="space-y-6">
       <PageHeader title="Cases" subtitle="Investigation cases from enquiry to completion.">
-        <button type="button" onClick={() => setShowForm((v) => !v)} className={btnPrimary}>
-          {showForm ? 'Close' : 'Create case'}
-        </button>
+        <Btn icon="plus" onClick={() => setShowForm(true)}>
+          Create case
+        </Btn>
       </PageHeader>
 
       <form
@@ -99,11 +156,11 @@ export default function Cases() {
         }}
         className="flex flex-col sm:flex-row sm:flex-wrap gap-2"
       >
-        <input
+        <SearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search reference, client, service…"
-          className="w-full sm:flex-1 sm:min-w-48 rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="w-full sm:flex-1 sm:min-w-48"
         />
         <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full sm:w-auto rounded-md border border-slate-300 px-3 py-2 text-sm bg-white">
           <option value="">All statuses</option>
@@ -113,14 +170,26 @@ export default function Cases() {
             </option>
           ))}
         </select>
-        <button type="submit" className={`${btnSecondary} w-full sm:w-auto`}>
+        <Btn type="submit" icon="search" variant="secondary" className="w-full sm:w-auto">
           Search
-        </button>
+        </Btn>
       </form>
       <Alert error={loadError} />
 
-      {showForm && (
-        <Panel title="Create case">
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Create case"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="plus" loading={action.busy} disabled={action.busy || !form.clientId} onClick={create}>
+              {action.busy ? 'Creating…' : 'Create case'}
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Field label="Client *">
               <select value={form.clientId} onChange={(e) => set('clientId', e.target.value)} className={inputCls}>
@@ -136,18 +205,71 @@ export default function Cases() {
               </select>
             </Field>
             <Field label="Service">
-              <select value={form.serviceId} onChange={(e) => onServiceChange(e.target.value)} className={inputCls}>
+              <select
+                value={showNewService ? '__new__' : form.serviceId}
+                onChange={(e) => onServiceChange(e.target.value)}
+                className={inputCls}
+              >
                 <option value="">Select service…</option>
                 {services.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
+                    {s.standardPrice != null ? ` (£${Number(s.standardPrice).toFixed(2)})` : ''}
                   </option>
                 ))}
+                <option value="__new__">+ Add new service…</option>
               </select>
             </Field>
             <Field label="Quoted price (£)">
               <input type="number" min="0" step="0.01" value={form.quotedPrice} onChange={(e) => set('quotedPrice', e.target.value)} className={inputCls} />
             </Field>
+            {showNewService && (
+              <div className="md:col-span-2 rounded-md border border-slate-200 bg-slate-50 p-3 space-y-3">
+                <p className="text-sm font-medium text-slate-800">Add service option</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <Field label="Service name *">
+                    <input
+                      value={newService.name}
+                      onChange={(e) => setNewService((p) => ({ ...p, name: e.target.value }))}
+                      className={inputCls}
+                      placeholder="e.g. Surveillance"
+                    />
+                  </Field>
+                  <Field label="Standard price (£)">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={newService.standardPrice}
+                      onChange={(e) => setNewService((p) => ({ ...p, standardPrice: e.target.value }))}
+                      className={inputCls}
+                    />
+                  </Field>
+                </div>
+                <Alert error={serviceAction.error} />
+                <div className="flex flex-wrap gap-2">
+                  <Btn
+                    icon="plus"
+                    variant="secondary"
+                    loading={serviceAction.busy}
+                    disabled={serviceAction.busy || !newService.name.trim()}
+                    onClick={addService}
+                  >
+                    {serviceAction.busy ? 'Adding…' : 'Save service'}
+                  </Btn>
+                  <button
+                    type="button"
+                    className={btnSecondary}
+                    onClick={() => {
+                      setShowNewService(false)
+                      setNewService(emptyService)
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
             <Field label="Agreed price (£)">
               <input type="number" min="0" step="0.01" value={form.agreedPrice} onChange={(e) => set('agreedPrice', e.target.value)} className={inputCls} />
             </Field>
@@ -155,14 +277,10 @@ export default function Cases() {
               <textarea rows={3} value={form.instructions} onChange={(e) => set('instructions', e.target.value)} className={inputCls} />
             </Field>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={action.error} />
-            <button type="button" disabled={action.busy || !form.clientId} onClick={create} className={btnPrimary}>
-              {action.busy ? 'Creating…' : 'Create case'}
-            </button>
           </div>
-        </Panel>
-      )}
+      </Modal>
 
       <Table
         columns={['Reference', 'Client', 'Service', 'Status', 'Investigator', 'Agreed', 'Updated']}

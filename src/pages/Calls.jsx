@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
+import { clientPath } from '../lib/refs'
+import { Btn, Modal, SearchInput } from '../components/ui'
 
 const OUTCOMES = [
   'NEW_ENQUIRY',
@@ -60,6 +62,12 @@ export default function Calls() {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setForm(emptyForm)
+    setError('')
+  }
+
   async function save() {
     setError('')
     if (!form.outcome) {
@@ -90,13 +98,9 @@ export default function Calls() {
             Full telephone history, including enquiries that never convert.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="rounded-md bg-slate-900 text-white px-4 py-2 text-sm"
-        >
-          {showForm ? 'Close' : 'Log call'}
-        </button>
+        <Btn icon="plus" variant="dark" onClick={() => setShowForm(true)}>
+          Log call
+        </Btn>
       </div>
 
       <form
@@ -106,20 +110,30 @@ export default function Calls() {
         }}
         className="flex flex-col sm:flex-row gap-2"
       >
-        <input
+        <SearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search calls…"
-          className="w-full sm:flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="w-full sm:flex-1"
         />
-        <button type="submit" className="rounded-md border border-slate-300 px-4 py-2 text-sm bg-white shrink-0">
+        <Btn type="submit" icon="search" variant="secondary" className="shrink-0">
           Search
-        </button>
+        </Btn>
       </form>
 
-      {showForm && (
-        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-          <h3 className="font-semibold">Log a call</h3>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Log a call"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="save" variant="dark" onClick={save}>Save call</Btn>
+          </>
+        }
+      >
+        <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <label className="text-sm">
               <span className="text-slate-600">Direction</span>
@@ -221,15 +235,8 @@ export default function Calls() {
             </label>
           </div>
           {error && <p className="text-sm text-red-600">{error}</p>}
-          <button
-            type="button"
-            onClick={save}
-            className="rounded-md bg-slate-900 text-white px-4 py-2 text-sm"
-          >
-            Save call
-          </button>
         </div>
-      )}
+      </Modal>
 
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <table className="w-full text-sm text-left">
@@ -251,7 +258,7 @@ export default function Calls() {
                 <td className="px-4 py-3">{call.direction}</td>
                 <td className="px-4 py-3">
                   {call.client ? (
-                    <Link to={`/clients/${call.client.id}`} className="hover:underline">
+                    <Link to={clientPath(call.client)} className="hover:underline">
                       {call.client.fullName}
                     </Link>
                   ) : (

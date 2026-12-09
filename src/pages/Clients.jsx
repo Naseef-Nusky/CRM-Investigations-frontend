@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
+import { clientPath } from '../lib/refs'
+import { Btn, EmailLink, Modal, PhoneLink, SearchInput } from '../components/ui'
 
 const emptyForm = {
   fullName: '',
@@ -33,6 +35,13 @@ export default function Clients() {
 
   function updateField(key, value) {
     setForm((prev) => ({ ...prev, [key]: value }))
+  }
+
+  function closeForm() {
+    setShowForm(false)
+    setForm(emptyForm)
+    setError('')
+    setDuplicates([])
   }
 
   async function save(force = false) {
@@ -74,13 +83,9 @@ export default function Clients() {
           <h2 className="text-2xl font-semibold text-slate-900">Clients</h2>
           <p className="text-sm text-slate-600 mt-1">Central client database</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="rounded-md bg-slate-900 text-white px-4 py-2 text-sm"
-        >
-          {showForm ? 'Close' : 'New client'}
-        </button>
+        <Btn icon="plus" variant="dark" onClick={() => setShowForm(true)}>
+          New client
+        </Btn>
       </div>
 
       <form
@@ -90,20 +95,32 @@ export default function Clients() {
         }}
         className="flex flex-col sm:flex-row gap-2"
       >
-        <input
+        <SearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search name, email, phone…"
-          className="w-full sm:flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="w-full sm:flex-1"
         />
-        <button type="submit" className="rounded-md border border-slate-300 px-4 py-2 text-sm bg-white shrink-0">
+        <Btn type="submit" icon="search" variant="secondary" className="shrink-0">
           Search
-        </button>
+        </Btn>
       </form>
 
-      {showForm && (
-        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-          <h3 className="font-semibold">Create client</h3>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Create client"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="save" variant="dark" loading={saving} disabled={saving} onClick={() => save(false)}>
+              {saving ? 'Saving…' : 'Save client'}
+            </Btn>
+          </>
+        }
+      >
+        <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[
               ['fullName', 'Full name *'],
@@ -140,7 +157,7 @@ export default function Clients() {
               <ul className="mt-1 list-disc ml-5 text-amber-800">
                 {duplicates.map((d) => (
                   <li key={d.id}>
-                    {d.fullName} · {d.telephone || '—'} · {d.email || '—'}
+                    {d.fullName} · <PhoneLink value={d.telephone} /> · <EmailLink value={d.email} />
                   </li>
                 ))}
               </ul>
@@ -153,21 +170,14 @@ export default function Clients() {
               </button>
             </div>
           )}
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => save(false)}
-            className="rounded-md bg-slate-900 text-white px-4 py-2 text-sm disabled:opacity-60"
-          >
-            {saving ? 'Saving…' : 'Save client'}
-          </button>
         </div>
-      )}
+      </Modal>
 
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50 text-slate-500 border-b">
             <tr>
+              <th className="px-4 py-3 font-medium">Client ID</th>
               <th className="px-4 py-3 font-medium">Name</th>
               <th className="px-4 py-3 font-medium">Phone</th>
               <th className="px-4 py-3 font-medium">Email</th>
@@ -179,12 +189,21 @@ export default function Clients() {
             {clients.map((c) => (
               <tr key={c.id} className="border-b border-slate-100 hover:bg-slate-50">
                 <td className="px-4 py-3">
-                  <Link to={`/clients/${c.id}`} className="font-medium text-slate-900 hover:underline">
+                  <Link to={clientPath(c)} className="font-medium text-slate-900 hover:underline">
+                    {c.reference || '—'}
+                  </Link>
+                </td>
+                <td className="px-4 py-3">
+                  <Link to={clientPath(c)} className="text-slate-900 hover:underline">
                     {c.fullName}
                   </Link>
                 </td>
-                <td className="px-4 py-3 text-slate-600">{c.telephone || '—'}</td>
-                <td className="px-4 py-3 text-slate-600">{c.email || '—'}</td>
+                <td className="px-4 py-3 text-slate-600">
+                  <PhoneLink value={c.telephone} />
+                </td>
+                <td className="px-4 py-3 text-slate-600">
+                  <EmailLink value={c.email} />
+                </td>
                 <td className="px-4 py-3 text-slate-600">
                   {c.owner ? `${c.owner.firstName} ${c.owner.lastName}` : '—'}
                 </td>

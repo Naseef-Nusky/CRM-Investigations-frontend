@@ -5,8 +5,11 @@ import { useAuth } from '../context/AuthContext'
 import {
   Alert,
   Badge,
+  Btn,
   Field,
+  Loading,
   MANAGEMENT_ROLES,
+  Modal,
   PageHeader,
   Panel,
   Table,
@@ -15,6 +18,7 @@ import {
   btnPrimary,
   btnSecondary,
   btnSmall,
+  EmailLink,
   fmtDate,
   inputCls,
   label,
@@ -135,7 +139,7 @@ function CompanyProfileTab() {
   }
 
   if (loadError) return <Alert error={loadError} />
-  if (!form) return <p className="text-sm text-slate-600">Loading company profile…</p>
+  if (!form) return <Loading label="Loading company profile…" size="lg" center />
 
   return (
     <Panel title="Company profile">
@@ -311,6 +315,12 @@ function UsersTab() {
     load().catch((err) => setLoadError(err.message))
   }, [])
 
+  function closeForm() {
+    setShowForm(false)
+    setForm(emptyUser)
+    action.setError('')
+  }
+
   async function create() {
     await action.run(async () => {
       await api('/auth/users', {
@@ -323,16 +333,43 @@ function UsersTab() {
     })
   }
 
+  async function toggleActive(u) {
+    await action.run(async () => {
+      await api(`/auth/users/${u.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: !u.isActive }),
+      })
+      await load()
+    })
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <button type="button" onClick={() => setShowForm((v) => !v)} className={btnPrimary}>
-          {showForm ? 'Close' : 'New user'}
-        </button>
+        <Btn icon="plus" onClick={() => setShowForm(true)}>
+          New user
+        </Btn>
       </div>
-      <Alert error={loadError} />
-      {showForm && (
-        <Panel title="Create user">
+      <Alert error={loadError || action.error} />
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Create user"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn
+              icon="plus"
+              loading={action.busy}
+              disabled={action.busy || !form.firstName || !form.lastName || !form.email || form.password.length < 12}
+              onClick={create}
+            >
+              Create user
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[
               ['firstName', 'First name *'],
@@ -357,31 +394,35 @@ function UsersTab() {
               <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={inputCls} />
             </Field>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={action.error} />
-            <button
-              type="button"
-              disabled={action.busy || !form.firstName || !form.lastName || !form.email || form.password.length < 12}
-              onClick={create}
-              className={btnPrimary}
-            >
-              Create user
-            </button>
           </div>
-        </Panel>
-      )}
-      <Table columns={['Name', 'Email', 'Role', 'Status', 'Last login']} isEmpty={users.length === 0} empty="No users.">
+      </Modal>
+      <Table columns={['Name', 'Email', 'Role', 'Status', 'Last login', '']} isEmpty={users.length === 0} empty="No users.">
         {users.map((u) => (
           <Tr key={u.id}>
             <Td className="font-medium text-slate-900">
               {u.firstName} {u.lastName}
             </Td>
-            <Td>{u.email}</Td>
+            <Td>
+              <EmailLink value={u.email} />
+            </Td>
             <Td>{label(u.role)}</Td>
             <Td>
               <Badge status={u.isActive ? 'ACTIVE' : 'INACTIVE'} tone={u.isActive ? 'green' : 'slate'} />
             </Td>
             <Td>{fmtDate(u.lastLoginAt)}</Td>
+            <Td>
+              <Btn
+                variant="small"
+                className={u.isActive ? 'text-red-700 border-red-200 hover:bg-red-50' : ''}
+                loading={action.busy}
+                disabled={action.busy}
+                onClick={() => toggleActive(u)}
+              >
+                {u.isActive ? 'Deactivate' : 'Activate'}
+              </Btn>
+            </Td>
           </Tr>
         ))}
       </Table>
@@ -417,6 +458,13 @@ function TemplatesTab({ canEdit }) {
     setShowForm(true)
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setEditingId(null)
+    setForm(emptyTemplate)
+    action.setError('')
+  }
+
   async function save() {
     await action.run(async () => {
       const body = editingId ? { name: form.name, subject: form.subject, body: form.body, isActive: form.isActive } : form
@@ -435,22 +483,38 @@ function TemplatesTab({ canEdit }) {
     <div className="space-y-4">
       {canEdit && (
         <div className="flex justify-end">
-          <button
-            type="button"
+          <Btn
+            icon="plus"
             onClick={() => {
               setEditingId(null)
               setForm(emptyTemplate)
-              setShowForm((v) => !v)
+              setShowForm(true)
             }}
-            className={btnPrimary}
           >
-            {showForm ? 'Close' : 'New template'}
-          </button>
+            New template
+          </Btn>
         </div>
       )}
       <Alert error={loadError} />
-      {showForm && (
-        <Panel title={editingId ? 'Edit template' : 'Create template'}>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title={editingId ? 'Edit template' : 'Create template'}
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn
+              icon="save"
+              loading={action.busy}
+              disabled={action.busy || !form.key || !form.name || !form.subject || !form.body}
+              onClick={save}
+            >
+              Save template
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Field label="Key * (lowercase, numbers, underscores)">
               <input value={form.key} disabled={Boolean(editingId)} onChange={(e) => setForm({ ...form, key: e.target.value })} className={inputCls} />
@@ -469,19 +533,10 @@ function TemplatesTab({ canEdit }) {
               Active
             </label>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={action.error} />
-            <div className="flex gap-2">
-              <button type="button" disabled={action.busy || !form.key || !form.name || !form.subject || !form.body} onClick={save} className={btnPrimary}>
-                Save template
-              </button>
-              <button type="button" onClick={() => setShowForm(false)} className={btnSecondary}>
-                Cancel
-              </button>
-            </div>
           </div>
-        </Panel>
-      )}
+      </Modal>
       <Table columns={['Name', 'Key', 'Subject', 'Status', '']} isEmpty={templates.length === 0} empty="No templates.">
         {templates.map((t) => (
           <Tr key={t.id}>
@@ -535,6 +590,12 @@ function CognitoTab({ canEdit }) {
     api('/services?limit=200').then((r) => setServices(r.data.services)).catch(() => {})
   }, [])
 
+  function closeForm() {
+    setShowForm(false)
+    setForm(emptyConfig)
+    action.setError('')
+  }
+
   async function create() {
     await action.run(async () => {
       await api('/cognito', {
@@ -560,14 +621,26 @@ function CognitoTab({ canEdit }) {
     <div className="space-y-4">
       {canEdit && (
         <div className="flex justify-end">
-          <button type="button" onClick={() => setShowForm((v) => !v)} className={btnPrimary}>
-            {showForm ? 'Close' : 'New form'}
-          </button>
+          <Btn icon="plus" onClick={() => setShowForm(true)}>
+            New form
+          </Btn>
         </div>
       )}
       <Alert error={loadError} />
-      {showForm && (
-        <Panel title="Add Cognito form">
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Add Cognito form"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="plus" loading={action.busy} disabled={action.busy || !form.name || !form.formKey || !form.formUrl} onClick={create}>
+              Save form
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Field label="Name *">
               <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} />
@@ -593,14 +666,10 @@ function CognitoTab({ canEdit }) {
               Active
             </label>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={action.error} />
-            <button type="button" disabled={action.busy || !form.name || !form.formKey || !form.formUrl} onClick={create} className={btnPrimary}>
-              Save form
-            </button>
           </div>
-        </Panel>
-      )}
+      </Modal>
       {!showForm && <Alert error={action.error} />}
       <Table columns={['Name', 'Key', 'Service', 'URL', 'Status', ...(canEdit ? [''] : [])]} isEmpty={configs.length === 0} empty="No forms configured.">
         {configs.map((c) => (

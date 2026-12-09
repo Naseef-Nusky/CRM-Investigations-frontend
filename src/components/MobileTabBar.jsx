@@ -39,21 +39,27 @@ function TabIcon({ name, active }) {
   }
 }
 
-const TABS = [
+const STAFF_TABS = [
   { id: 'home', label: 'Home', to: '/', end: true, icon: 'home' },
   { id: 'clients', label: 'Clients', to: '/clients', icon: 'clients' },
   { id: 'cases', label: 'Cases', to: '/cases', icon: 'cases' },
   { id: 'calls', label: 'Calls', to: '/calls', icon: 'calls' },
 ]
 
-export default function MobileTabBar({ moreActive, onMore }) {
+const INVESTIGATOR_TABS = [
+  { id: 'home', label: 'Home', to: '/', end: true, icon: 'home' },
+  { id: 'cases', label: 'Cases', to: '/cases', icon: 'cases' },
+]
+
+export default function MobileTabBar({ moreActive, onMore, role }) {
+  const tabs = role === 'INVESTIGATOR' ? INVESTIGATOR_TABS : STAFF_TABS
   return (
     <nav
       className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--crm-border)] bg-white/95 backdrop-blur-md"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
-      <div className="grid grid-cols-5 h-[3.75rem]">
-        {TABS.map((tab) => (
+      <div className={`grid h-[3.75rem] ${role === 'INVESTIGATOR' ? 'grid-cols-3' : 'grid-cols-5'}`}>
+        {tabs.map((tab) => (
           <NavLink
             key={tab.id}
             to={tab.to}

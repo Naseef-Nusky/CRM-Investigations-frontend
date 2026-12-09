@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
+import { clientPath } from '../lib/refs'
 import {
   Alert,
   Badge,
+  Btn,
   Field,
+  Modal,
   PageHeader,
   Panel,
   Stat,
   Table,
   Td,
   Tr,
-  btnPrimary,
   btnSmall,
   fmtDateTime,
   inputCls,
@@ -47,6 +49,12 @@ export default function Reminders() {
     api('/investigations?limit=100').then((r) => setCases(r.data.investigations)).catch(() => {})
   }, [])
 
+  function closeForm() {
+    setShowForm(false)
+    setForm(emptyForm)
+    action.setError('')
+  }
+
   async function create() {
     await action.run(async () => {
       await api('/reminders', {
@@ -76,9 +84,9 @@ export default function Reminders() {
   return (
     <div className="space-y-6">
       <PageHeader title="Reminders" subtitle="Your follow-ups and deadlines.">
-        <button type="button" onClick={() => setShowForm((v) => !v)} className={btnPrimary}>
-          {showForm ? 'Close' : 'New reminder'}
-        </button>
+        <Btn icon="plus" onClick={() => setShowForm(true)}>
+          New reminder
+        </Btn>
       </PageHeader>
       <Alert error={loadError} />
 
@@ -110,8 +118,20 @@ export default function Reminders() {
         </Panel>
       )}
 
-      {showForm && (
-        <Panel title="Create reminder">
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Create reminder"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="plus" loading={action.busy} disabled={action.busy || !form.title.trim() || !form.dueAt} onClick={create}>
+              Save reminder
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Field label="Title *" className="md:col-span-2">
               <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputCls} />
@@ -140,14 +160,10 @@ export default function Reminders() {
               </select>
             </Field>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={action.error} />
-            <button type="button" disabled={action.busy || !form.title.trim() || !form.dueAt} onClick={create} className={btnPrimary}>
-              Save reminder
-            </button>
           </div>
-        </Panel>
-      )}
+      </Modal>
 
       <div className="flex items-center gap-2 text-sm">
         <span className="text-slate-600">Show</span>
@@ -171,7 +187,7 @@ export default function Reminders() {
               <Td>{fmtDateTime(r.dueAt)}</Td>
               <Td>
                 {r.client ? (
-                  <Link to={`/clients/${r.client.id}`} className="hover:underline">
+                  <Link to={clientPath(r.client)} className="hover:underline">
                     {r.client.fullName}
                   </Link>
                 ) : (

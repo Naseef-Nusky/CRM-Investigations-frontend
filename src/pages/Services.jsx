@@ -3,13 +3,13 @@ import { api } from '../lib/api'
 import {
   Alert,
   Badge,
+  Btn,
   Field,
+  Modal,
   PageHeader,
-  Panel,
   Table,
   Td,
   Tr,
-  btnPrimary,
   btnSecondary,
   btnSmall,
   inputCls,
@@ -145,6 +145,13 @@ export default function Services() {
     setShowForm(true)
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setEditingId(null)
+    setForm(emptyForm)
+    action.setError('')
+  }
+
   async function save() {
     await action.run(async () => {
       const body = {
@@ -193,15 +200,27 @@ export default function Services() {
     <div className="space-y-6">
       <PageHeader title="Services" subtitle="Add, update, or remove investigation service options and pricing.">
         {canEdit && (
-          <button type="button" onClick={showForm ? () => setShowForm(false) : startCreate} className={btnPrimary}>
-            {showForm ? 'Close' : 'Add service'}
-          </button>
+          <Btn icon="plus" onClick={startCreate}>
+            Add service
+          </Btn>
         )}
       </PageHeader>
       <Alert error={loadError || action.error} />
 
-      {showForm && (
-        <Panel title={editingId ? 'Update service' : 'Add service'}>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title={editingId ? 'Update service' : 'Add service'}
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon={editingId ? 'save' : 'plus'} loading={action.busy} disabled={action.busy || !form.name.trim()} onClick={save}>
+              {action.busy ? 'Saving…' : editingId ? 'Update service' : 'Add service'}
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Field label="Name *">
               <input value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} />
@@ -241,24 +260,8 @@ export default function Services() {
               Active (shown in case / enquiry dropdowns)
             </label>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" disabled={action.busy || !form.name.trim()} onClick={save} className={btnPrimary}>
-              {action.busy ? 'Saving…' : editingId ? 'Update service' : 'Add service'}
-            </button>
-            <button
-              type="button"
-              className={btnSecondary}
-              onClick={() => {
-                setShowForm(false)
-                setEditingId(null)
-                setForm(emptyForm)
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </Panel>
-      )}
+          <div className="mt-4"><Alert error={action.error} /></div>
+      </Modal>
 
       <Table
         columns={['Name', 'Price', 'Required forms', 'Specialities', 'Status', ...(canEdit ? [''] : [])]}

@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, apiDownload } from '../lib/api'
+import { clientPath } from '../lib/refs'
 import { useAuth } from '../context/AuthContext'
 import {
   Alert,
   Badge,
+  Btn,
   FINANCE_ROLES,
   Field,
+  Modal,
   PAYMENT_STATUSES,
   PageHeader,
   Panel,
@@ -14,8 +17,6 @@ import {
   Table,
   Td,
   Tr,
-  btnPrimary,
-  btnSecondary,
   btnSmall,
   fmtDate,
   inputCls,
@@ -63,6 +64,12 @@ export default function Finance() {
 
   const clientCases = cases.filter((c) => !form.clientId || c.client?.id === form.clientId)
 
+  function closeForm() {
+    setShowForm(false)
+    setForm({ clientId: '', investigationId: '', amount: '', method: '', terminalReference: '', status: 'PAYMENT_RECEIVED', notes: '' })
+    action.setError('')
+  }
+
   async function createPayment() {
     await action.run(async () => {
       await api('/payments', {
@@ -77,7 +84,7 @@ export default function Finance() {
           notes: form.notes || null,
         }),
       })
-      setForm({ ...form, amount: '', terminalReference: '', notes: '', investigationId: '' })
+      setForm({ clientId: '', investigationId: '', amount: '', method: '', terminalReference: '', status: 'PAYMENT_RECEIVED', notes: '' })
       setShowForm(false)
       await Promise.all([loadLists(), loadSummary()])
     }, 'Payment recorded')
@@ -95,17 +102,27 @@ export default function Finance() {
       <PageHeader title="Finance" subtitle="Revenue, payments and invoices.">
         {canSeeSummary && (
           <>
-            <button type="button" onClick={() => exportAction.run(() => apiDownload('/finance/export?type=payments', 'payments.csv'))} className={btnSecondary}>
+            <Btn
+              icon="export"
+              variant="secondary"
+              loading={exportAction.busy}
+              onClick={() => exportAction.run(() => apiDownload('/finance/export?type=payments', 'payments.csv'))}
+            >
               Export payments CSV
-            </button>
-            <button type="button" onClick={() => exportAction.run(() => apiDownload('/finance/export?type=invoices', 'invoices.csv'))} className={btnSecondary}>
+            </Btn>
+            <Btn
+              icon="export"
+              variant="secondary"
+              loading={exportAction.busy}
+              onClick={() => exportAction.run(() => apiDownload('/finance/export?type=invoices', 'invoices.csv'))}
+            >
               Export invoices CSV
-            </button>
+            </Btn>
           </>
         )}
-        <button type="button" onClick={() => setShowForm((v) => !v)} className={btnPrimary}>
-          {showForm ? 'Close' : 'Record payment'}
-        </button>
+        <Btn icon="plus" onClick={() => setShowForm(true)}>
+          Record payment
+        </Btn>
       </PageHeader>
       <Alert error={loadError || exportAction.error} success={action.success} />
 
@@ -236,8 +253,20 @@ export default function Finance() {
         </>
       )}
 
-      {showForm && (
-        <Panel title="Record payment">
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Record payment"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="plus" loading={action.busy} disabled={action.busy || !form.clientId || !form.amount} onClick={createPayment}>
+              Save payment
+            </Btn>
+          </>
+        }
+      >
           <p className="text-xs text-slate-500 mb-3">Never enter card numbers — record the terminal reference only.</p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Field label="Client *">
@@ -282,14 +311,10 @@ export default function Finance() {
               <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={inputCls} />
             </Field>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={action.error} />
-            <button type="button" disabled={action.busy || !form.clientId || !form.amount} onClick={createPayment} className={btnPrimary}>
-              Save payment
-            </button>
           </div>
-        </Panel>
-      )}
+      </Modal>
 
       <section className="space-y-3">
         <h3 className="font-semibold text-slate-900">Recent payments</h3>
@@ -298,7 +323,7 @@ export default function Finance() {
             <Tr key={p.id}>
               <Td>{fmtDate(p.receivedAt)}</Td>
               <Td>
-                <Link to={`/clients/${p.client.id}`} className="hover:underline">
+                <Link to={clientPath(p.client)} className="hover:underline">
                   {p.client.fullName}
                 </Link>
               </Td>

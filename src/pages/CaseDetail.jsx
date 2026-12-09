@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { usePageCrumb } from '../context/PageMetaContext'
+import { casePath, clientPath } from '../lib/refs'
 import { api, apiDownload, apiUpload } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import FilePreview from '../components/FilePreview'
 import {
   Alert,
   Badge,
+  Btn,
   CASE_STATUSES,
   Field,
+  Loading,
   MANAGEMENT_ROLES,
+  Modal,
   PAYMENT_STATUSES,
   Panel,
   Table,
@@ -17,12 +22,14 @@ import {
   btnPrimary,
   btnSecondary,
   btnSmall,
+  EmailLink,
   fmtDate,
   fmtDateTime,
   inputCls,
   label,
   money,
   numOrNull,
+  PhoneLink,
   toIso,
   useAction,
 } from '../components/ui'
@@ -74,17 +81,21 @@ export default function CaseDetail() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const isManagement = MANAGEMENT_ROLES.includes(user?.role)
+  const isInvestigator = user?.role === 'INVESTIGATOR'
+  const canAuthorReports = isManagement || isInvestigator
   const canDeliver = isManagement || user?.role === 'OFFICE_ADMIN'
   const [tab, setTab] = useState('overview')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const load = useCallback(async () => {
     const res = await api(`/investigations/${encodeURIComponent(id)}`)
     setData(res.data)
-    const ref = res.data?.investigation?.reference
-    if (ref && decodeURIComponent(id) !== ref) {
-      navigate(`/cases/${encodeURIComponent(ref)}`, { replace: true })
+    const inv = res.data?.investigation
+    if (inv?.reference && decodeURIComponent(id) !== inv.reference) {
+      navigate(casePath(inv), { replace: true })
     }
   }, [id, navigate])
 
@@ -92,31 +103,76 @@ export default function CaseDetail() {
     load().catch((err) => setError(err.message))
   }, [load])
 
-  if (error) return <p className="text-red-600">{error}</p>
-  if (!data) return <p className="text-slate-600">Loading case…</p>
+  usePageCrumb(data?.investigation?.reference || null)
+
+  async function removeCase() {
+    if (!data?.investigation) return
+    setDeleting(true)
+    setError('')
+    try {
+      await api(`/investigations/${encodeURIComponent(data.investigation.id)}`, { method: 'DELETE' })
+      navigate('/cases')
+    } catch (err) {
+      setError(err.message)
+      setDeleting(false)
+      setConfirmDelete(false)
+    }
+  }
+
+  if (error && !data) return <p className="text-red-600">{error}</p>
+  if (!data) return <Loading label="Loading case…" size="lg" center />
 
   const { investigation: inv, readiness } = data
-  const shared = { inv, readiness, reload: load, isManagement, canDeliver, user }
+  const shared = { inv, readiness, reload: load, isManagement, canAuthorReports, canDeliver, user, isInvestigator }
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link to="/cases" className="text-sm text-slate-600 hover:underline">
-          ← Cases
-        </Link>
-        <div className="flex flex-wrap items-center gap-3 mt-2">
-          <h2 className="text-2xl font-semibold text-slate-900">{inv.reference}</h2>
-          <Badge status={inv.status} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Link to="/cases" className="text-sm text-slate-600 hover:underline">
+            ← Cases
+          </Link>
+          <div className="flex flex-wrap items-center gap-3 mt-2">
+            <h2 className="text-2xl font-semibold text-slate-900">{inv.reference}</h2>
+            <Badge status={inv.status} />
+          </div>
+          <p className="text-sm text-slate-600 mt-1">
+            Case ID {inv.reference}
+            {' · '}
+            <Link to={clientPath(inv.client)} className="hover:underline">
+              {inv.client.fullName}
+            </Link>{' '}
+            · {inv.service?.name || 'No service'}
+          </p>
         </div>
-        <p className="text-sm text-slate-600 mt-1">
-          Case ID {inv.reference}
-          {' · '}
-          <Link to={`/clients/${inv.client.id}`} className="hover:underline">
-            {inv.client.fullName}
-          </Link>{' '}
-          · {inv.service?.name || 'No service'}
-        </p>
+        {isManagement && (
+          <Btn variant="danger" onClick={() => setConfirmDelete(true)}>
+            Delete case
+          </Btn>
+        )}
       </div>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+
+      <Modal
+        open={confirmDelete}
+        onClose={() => !deleting && setConfirmDelete(false)}
+        title="Delete case?"
+        footer={
+          <>
+            <Btn variant="secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </Btn>
+            <Btn variant="danger" loading={deleting} disabled={deleting} onClick={removeCase}>
+              Delete permanently
+            </Btn>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-700">
+          This permanently removes case <span className="font-medium">{inv.reference}</span> and its
+          evidence, documents, payments and reports.
+        </p>
+      </Modal>
 
       <div className="flex flex-wrap gap-1 border-b border-slate-200">
         {TABS.map(([key, text]) => (
@@ -183,6 +239,12 @@ function Overview({ inv, reload }) {
     })
   }
 
+  function closeEdit() {
+    setEditing(false)
+    setForm({})
+    action.setError('')
+  }
+
   const investigator = inv.assignedInvestigator
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -190,14 +252,36 @@ function Overview({ inv, reload }) {
         title="Case details"
         className="lg:col-span-1"
         action={
-          !editing && (
-            <button type="button" onClick={startEdit} className={btnSmall}>
-              Edit
-            </button>
-          )
+          <button type="button" onClick={startEdit} className={btnSmall}>
+            Edit
+          </button>
         }
       >
-        {editing ? (
+        <dl className="space-y-3 text-sm">
+          <Row name="Service">{inv.service?.name || '—'}</Row>
+          <Row name="Quoted price">{money(inv.quotedPrice)}</Row>
+          <Row name="Agreed price">{money(inv.agreedPrice)}</Row>
+          <Row name="Investigator">
+            {investigator ? `${investigator.firstName} ${investigator.lastName}` : 'Not allocated'}
+          </Row>
+          <Row name="Created">{fmtDate(inv.createdAt)}</Row>
+          <Row name="Start date">{fmtDate(inv.startDate)}</Row>
+          <Row name="Expected completion">{fmtDate(inv.expectedCompletionDate)}</Row>
+          <Row name="Completed">{fmtDate(inv.completionDate)}</Row>
+          {inv.allocationException && <Row name="Allocation exception">{inv.allocationException}</Row>}
+        </dl>
+        <Modal
+          open={editing}
+          onClose={closeEdit}
+          title="Edit case overview"
+          size="lg"
+          footer={
+            <>
+              <Btn variant="secondary" onClick={closeEdit}>Cancel</Btn>
+              <Btn icon="save" loading={action.busy} disabled={action.busy} onClick={save}>Save</Btn>
+            </>
+          }
+        >
           <div className="space-y-3">
             <Field label="Quoted price (£)">
               <input type="number" min="0" step="0.01" value={form.quotedPrice} onChange={(e) => setForm({ ...form, quotedPrice: e.target.value })} className={inputCls} />
@@ -215,30 +299,8 @@ function Overview({ inv, reload }) {
               <textarea rows={3} value={form.managementNotes} onChange={(e) => setForm({ ...form, managementNotes: e.target.value })} className={inputCls} />
             </Field>
             <Alert error={action.error} />
-            <div className="flex gap-2">
-              <button type="button" onClick={save} disabled={action.busy} className={btnPrimary}>
-                Save
-              </button>
-              <button type="button" onClick={() => setEditing(false)} className={btnSecondary}>
-                Cancel
-              </button>
-            </div>
           </div>
-        ) : (
-          <dl className="space-y-3 text-sm">
-            <Row name="Service">{inv.service?.name || '—'}</Row>
-            <Row name="Quoted price">{money(inv.quotedPrice)}</Row>
-            <Row name="Agreed price">{money(inv.agreedPrice)}</Row>
-            <Row name="Investigator">
-              {investigator ? `${investigator.firstName} ${investigator.lastName}` : 'Not allocated'}
-            </Row>
-            <Row name="Created">{fmtDate(inv.createdAt)}</Row>
-            <Row name="Start date">{fmtDate(inv.startDate)}</Row>
-            <Row name="Expected completion">{fmtDate(inv.expectedCompletionDate)}</Row>
-            <Row name="Completed">{fmtDate(inv.completionDate)}</Row>
-            {inv.allocationException && <Row name="Allocation exception">{inv.allocationException}</Row>}
-          </dl>
-        )}
+        </Modal>
       </Panel>
 
       <div className="lg:col-span-2 space-y-4">
@@ -253,12 +315,16 @@ function Overview({ inv, reload }) {
         <Panel title="Client">
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             <Row name="Name">
-              <Link to={`/clients/${inv.client.id}`} className="hover:underline">
+              <Link to={clientPath(inv.client)} className="hover:underline">
                 {inv.client.fullName}
               </Link>
             </Row>
-            <Row name="Phone">{inv.client.telephone || '—'}</Row>
-            <Row name="Email">{inv.client.email || '—'}</Row>
+            <Row name="Phone">
+              <PhoneLink value={inv.client.telephone} />
+            </Row>
+            <Row name="Email">
+              <EmailLink value={inv.client.email} />
+            </Row>
             <Row name="Address">
               {[inv.client.addressLine1, inv.client.city, inv.client.postcode].filter(Boolean).join(', ') || '—'}
             </Row>
@@ -292,7 +358,9 @@ function Workflow({ inv, readiness, reload, isManagement, user }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <StatusChange inv={inv} reload={reload} user={user} />
-      <MarkReady inv={inv} readiness={readiness} reload={reload} />
+      {!user || user.role !== 'INVESTIGATOR' ? (
+        <MarkReady inv={inv} readiness={readiness} reload={reload} isManagement={isManagement} />
+      ) : null}
       <Allocate inv={inv} readiness={readiness} reload={reload} isManagement={isManagement} />
       <SendForms inv={inv} reload={reload} />
     </div>
@@ -354,12 +422,16 @@ function StatusChange({ inv, reload, user }) {
   )
 }
 
-function MarkReady({ inv, readiness, reload }) {
+function MarkReady({ inv, readiness, reload, isManagement }) {
   const [exception, setException] = useState('')
   const action = useAction()
   const incomplete = !readiness.checklistComplete
 
   async function submit() {
+    if (incomplete && exception.trim().length < 10) {
+      action.setError('Exception reason must be at least 10 characters')
+      return
+    }
     await action.run(async () => {
       await api(`/investigations/${encodeURIComponent(inv.reference)}/ready`, {
         method: 'POST',
@@ -387,15 +459,23 @@ function MarkReady({ inv, readiness, reload }) {
           )}
         </div>
       )}
-      {incomplete && (
-        <Field label="Allocation exception reason (min 10 characters)" className="mb-3">
+      {incomplete && isManagement && (
+        <Field label="Allocation exception reason (min 10 characters, management only)" className="mb-3">
           <textarea rows={2} value={exception} onChange={(e) => setException(e.target.value)} className={inputCls} />
         </Field>
+      )}
+      {incomplete && !isManagement && (
+        <p className="text-sm text-slate-600 mb-3">Complete checklist items, or ask management to authorise an exception.</p>
       )}
       <Alert error={action.error} success={action.success} />
       <button
         type="button"
-        disabled={action.busy || inv.status === 'READY_FOR_ALLOCATION' || (incomplete && !exception && !readiness.allocationException)}
+        disabled={
+          action.busy ||
+          inv.status === 'READY_FOR_ALLOCATION' ||
+          (incomplete && !isManagement) ||
+          (incomplete && isManagement && exception.trim().length < 10 && !readiness.allocationException)
+        }
         onClick={submit}
         className={`${btnPrimary} mt-2`}
       >
@@ -648,6 +728,7 @@ function Checklist({ inv, readiness, reload }) {
 /* ---------------------------------- Payments --------------------------------- */
 
 function Payments({ inv, reload }) {
+  const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({
     amount: inv.agreedPrice ?? '',
     method: '',
@@ -674,14 +755,35 @@ function Payments({ inv, reload }) {
           notes: form.notes || null,
         }),
       })
-      setForm({ ...form, amount: '', terminalReference: '', notes: '' })
+      setForm({ amount: inv.agreedPrice ?? '', method: '', terminalReference: '', status: 'PAYMENT_RECEIVED', notes: '' })
+      setShowForm(false)
       await reload()
     }, 'Payment recorded')
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setForm({ amount: inv.agreedPrice ?? '', method: '', terminalReference: '', status: 'PAYMENT_RECEIVED', notes: '' })
+    action.setError('')
+  }
+
   return (
     <div className="space-y-4">
-      <Panel title="Record payment">
+      <div className="flex justify-end">
+        <Btn icon="plus" onClick={() => setShowForm(true)}>Record payment</Btn>
+      </div>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Record payment"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="save" loading={action.busy} disabled={action.busy || !form.amount} onClick={submit}>Save payment</Btn>
+          </>
+        }
+      >
         <p className="text-sm text-slate-600 mb-3">
           Agreed {money(inv.agreedPrice)} · Received {money(received)}. Never enter card numbers — terminal reference only.
         </p>
@@ -710,11 +812,8 @@ function Payments({ inv, reload }) {
         </div>
         <div className="mt-3 space-y-2">
           <Alert error={action.error} success={action.success} />
-          <button type="button" disabled={action.busy || !form.amount} onClick={submit} className={btnPrimary}>
-            Save payment
-          </button>
         </div>
-      </Panel>
+      </Modal>
       <Table columns={['Date', 'Amount', 'Status', 'Method', 'Reference', 'Notes']} isEmpty={!inv.payments?.length} empty="No payments recorded.">
         {(inv.payments || []).map((p) => (
           <Tr key={p.id}>
@@ -736,6 +835,7 @@ function Payments({ inv, reload }) {
 /* ---------------------------------- Invoices --------------------------------- */
 
 function Invoices({ inv, reload }) {
+  const [showForm, setShowForm] = useState(false)
   const [amount, setAmount] = useState(inv.agreedPrice ?? '')
   const [preview, setPreview] = useState(null)
   const action = useAction()
@@ -750,8 +850,15 @@ function Invoices({ inv, reload }) {
           amount: numOrNull(amount) ?? undefined,
         }),
       })
+      setShowForm(false)
       await reload()
     }, 'Invoice created')
+  }
+
+  function closeForm() {
+    setShowForm(false)
+    setAmount(inv.agreedPrice ?? '')
+    action.setError('')
   }
 
   async function download(i) {
@@ -767,19 +874,30 @@ function Invoices({ inv, reload }) {
 
   return (
     <div className="space-y-4">
-      <Panel title="Create invoice">
+      <div className="flex justify-end">
+        <Btn icon="plus" onClick={() => setShowForm(true)}>Create invoice</Btn>
+      </div>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Create invoice"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="plus" loading={action.busy} disabled={action.busy} onClick={create}>Create invoice</Btn>
+          </>
+        }
+      >
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Amount (£)">
             <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputCls} />
           </Field>
-          <button type="button" disabled={action.busy} onClick={create} className={btnPrimary}>
-            Create invoice
-          </button>
         </div>
         <div className="mt-2">
           <Alert error={action.error} success={action.success} />
         </div>
-      </Panel>
+      </Modal>
       <Table columns={['Invoice', 'Date', 'Amount', 'Payment status', '']} isEmpty={!inv.invoices?.length} empty="No invoices.">
         {(inv.invoices || []).map((i) => (
           <Tr key={i.id}>
@@ -817,6 +935,23 @@ function Invoices({ inv, reload }) {
                 <button type="button" onClick={() => download(i)} className={btnSmall}>
                   Download PDF
                 </button>
+                <button
+                  type="button"
+                  disabled={action.busy || !inv.client?.email}
+                  onClick={() =>
+                    action.run(
+                      () =>
+                        api(`/invoices/${i.id}/send`, {
+                          method: 'POST',
+                          body: JSON.stringify({ recipient: inv.client?.email || undefined }),
+                        }),
+                      'Invoice emailed'
+                    )
+                  }
+                  className={btnSmall}
+                >
+                  Email PDF
+                </button>
               </div>
             </Td>
           </Tr>
@@ -836,6 +971,7 @@ function Invoices({ inv, reload }) {
 /* ---------------------------------- Documents -------------------------------- */
 
 function Documents({ inv }) {
+  const [showForm, setShowForm] = useState(false)
   const [documents, setDocuments] = useState([])
   const [file, setFile] = useState(null)
   const [title, setTitle] = useState('')
@@ -864,14 +1000,41 @@ function Documents({ inv }) {
       await apiUpload('/documents', fd)
       setFile(null)
       setTitle('')
+      setCategory('')
       setInputKey((k) => k + 1)
+      setShowForm(false)
       await loadDocs()
     }, 'Document uploaded')
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setFile(null)
+    setTitle('')
+    setCategory('')
+    setInputKey((k) => k + 1)
+    action.setError('')
+  }
+
   return (
     <div className="space-y-4">
-      <Panel title="Upload document">
+      <div className="flex justify-end">
+        <Btn icon="plus" onClick={() => setShowForm(true)}>Upload document</Btn>
+      </div>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Upload document"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="upload" loading={action.busy} disabled={!file || action.busy} onClick={upload}>
+              {action.busy ? 'Uploading…' : 'Upload'}
+            </Btn>
+          </>
+        }
+      >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <Field label="File *">
             <input key={inputKey} type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className={inputCls} />
@@ -892,11 +1055,8 @@ function Documents({ inv }) {
         </div>
         <div className="mt-3 space-y-2">
           <Alert error={action.error} success={action.success} />
-          <button type="button" disabled={!file || action.busy} onClick={upload} className={btnPrimary}>
-            {action.busy ? 'Uploading…' : 'Upload'}
-          </button>
         </div>
-      </Panel>
+      </Modal>
       <Table columns={['Title', 'Category', 'Uploaded', '']} isEmpty={documents.length === 0} empty="No documents.">
         {documents.map((d) => (
           <Tr key={d.id}>
@@ -934,6 +1094,7 @@ function Documents({ inv }) {
 /* ---------------------------------- Evidence --------------------------------- */
 
 function Evidence({ inv, reload }) {
+  const [showForm, setShowForm] = useState(false)
   const [file, setFile] = useState(null)
   const [title, setTitle] = useState('')
   const [notes, setNotes] = useState('')
@@ -952,13 +1113,39 @@ function Evidence({ inv, reload }) {
       setTitle('')
       setNotes('')
       setInputKey((k) => k + 1)
+      setShowForm(false)
       await reload()
     }, 'Evidence uploaded')
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setFile(null)
+    setTitle('')
+    setNotes('')
+    setInputKey((k) => k + 1)
+    action.setError('')
+  }
+
   return (
     <div className="space-y-4">
-      <Panel title="Add evidence">
+      <div className="flex justify-end">
+        <Btn icon="plus" onClick={() => setShowForm(true)}>Add evidence</Btn>
+      </div>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Add evidence"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="upload" loading={action.busy} disabled={!file || action.busy} onClick={upload}>
+              {action.busy ? 'Uploading…' : 'Upload evidence'}
+            </Btn>
+          </>
+        }
+      >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <Field label="File *">
             <input key={inputKey} type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className={inputCls} />
@@ -972,11 +1159,8 @@ function Evidence({ inv, reload }) {
         </div>
         <div className="mt-3 space-y-2">
           <Alert error={action.error} success={action.success} />
-          <button type="button" disabled={!file || action.busy} onClick={upload} className={btnPrimary}>
-            {action.busy ? 'Uploading…' : 'Upload evidence'}
-          </button>
         </div>
-      </Panel>
+      </Modal>
       <Table columns={['Title', 'Type', 'Notes', 'Added', '']} isEmpty={!inv.evidence?.length} empty="No evidence uploaded.">
         {(inv.evidence || []).map((e) => (
           <Tr key={e.id}>
@@ -1025,6 +1209,7 @@ function Evidence({ inv, reload }) {
 /* ---------------------------------- Progress --------------------------------- */
 
 function Progress({ inv, reload }) {
+  const [showForm, setShowForm] = useState(false)
   const [content, setContent] = useState('')
   const action = useAction()
 
@@ -1032,21 +1217,39 @@ function Progress({ inv, reload }) {
     await action.run(async () => {
       await api(`/investigations/${encodeURIComponent(inv.reference)}/progress`, { method: 'POST', body: JSON.stringify({ content }) })
       setContent('')
+      setShowForm(false)
       await reload()
     })
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setContent('')
+    action.setError('')
+  }
+
   return (
     <div className="space-y-4">
-      <Panel title="Add progress note">
+      <div className="flex justify-end">
+        <Btn icon="plus" onClick={() => setShowForm(true)}>Add progress note</Btn>
+      </div>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Add progress note"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="plus" loading={action.busy} disabled={!content.trim() || action.busy} onClick={add}>Add note</Btn>
+          </>
+        }
+      >
         <textarea rows={3} value={content} onChange={(e) => setContent(e.target.value)} className={inputCls} />
         <div className="mt-3 space-y-2">
           <Alert error={action.error} />
-          <button type="button" disabled={!content.trim() || action.busy} onClick={add} className={btnPrimary}>
-            Add note
-          </button>
         </div>
-      </Panel>
+      </Modal>
       <Panel title="Timeline">
         <ul className="space-y-3 text-sm">
           {inv.progressNotes.length === 0 && <li className="text-slate-500">No progress notes yet.</li>}
@@ -1066,7 +1269,8 @@ function Progress({ inv, reload }) {
 
 /* ----------------------------------- Reports --------------------------------- */
 
-function Reports({ inv, reload, isManagement, canDeliver }) {
+function Reports({ inv, reload, isManagement, canAuthorReports, canDeliver }) {
+  const [showCreate, setShowCreate] = useState(false)
   const [content, setContent] = useState('')
   const [comments, setComments] = useState({})
   const [recipient, setRecipient] = useState('')
@@ -1085,6 +1289,7 @@ function Reports({ inv, reload, isManagement, canDeliver }) {
     await action.run(async () => {
       await api('/reports', { method: 'POST', body: JSON.stringify({ investigationId: inv.id, content }) })
       setContent('')
+      setShowCreate(false)
       await reload()
     }, 'Draft created')
   }
@@ -1104,17 +1309,37 @@ function Reports({ inv, reload, isManagement, canDeliver }) {
   return (
     <div className="space-y-4">
       <Alert error={action.error} success={action.success} />
-      {isManagement && (
-        <Panel title="New report draft">
-          <textarea rows={4} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Report content…" className={inputCls} />
-          <button type="button" disabled={action.busy} onClick={createDraft} className={`${btnPrimary} mt-3`}>
-            Create draft
-          </button>
-        </Panel>
+      {canAuthorReports && (
+        <div className="flex justify-end">
+          <Btn icon="plus" onClick={() => setShowCreate(true)}>New report draft</Btn>
+        </div>
       )}
+      <Modal
+        open={showCreate}
+        onClose={() => {
+          setShowCreate(false)
+          setContent('')
+          action.setError('')
+        }}
+        title="New report draft"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={() => {
+              setShowCreate(false)
+              setContent('')
+              action.setError('')
+            }}>Cancel</Btn>
+            <Btn icon="plus" loading={action.busy} disabled={action.busy} onClick={createDraft}>Create draft</Btn>
+          </>
+        }
+      >
+          <textarea rows={4} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Report content…" className={inputCls} />
+          <div className="mt-3"><Alert error={action.error} /></div>
+      </Modal>
       {inv.reports.length === 0 && <p className="text-sm text-slate-500">No reports yet.</p>}
       {inv.reports.map((r) => {
-        const draftEditable = isManagement && ['DRAFT', 'AMENDMENTS_REQUIRED'].includes(r.status)
+        const draftEditable = canAuthorReports && ['DRAFT', 'AMENDMENTS_REQUIRED'].includes(r.status)
         return (
           <Panel
             key={r.id}
@@ -1176,10 +1401,10 @@ function Reports({ inv, reload, isManagement, canDeliver }) {
                   <button
                     type="button"
                     disabled={action.busy}
-                    onClick={() => doAction(r, 'send', recipient ? { recipient } : {}, 'Report marked as sent')}
+                    onClick={() => doAction(r, 'send', recipient ? { recipient } : {}, 'Report emailed to client')}
                     className={btnSmall}
                   >
-                    Mark sent
+                    Email report PDF
                   </button>
                 </>
               )}

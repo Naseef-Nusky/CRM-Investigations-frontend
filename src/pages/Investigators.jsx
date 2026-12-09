@@ -4,16 +4,17 @@ import { useAuth } from '../context/AuthContext'
 import {
   Alert,
   Badge,
+  Btn,
   Field,
   MANAGEMENT_ROLES,
+  Modal,
   PageHeader,
-  Panel,
   Table,
   Td,
   Tr,
-  btnPrimary,
-  btnSecondary,
   btnSmall,
+  EmailLink,
+  PhoneLink,
   fmtDate,
   inputCls,
   useAction,
@@ -87,6 +88,18 @@ export default function Investigators() {
     })
   }
 
+  function closeCreate() {
+    setShowCreate(false)
+    setForm(emptyCreate)
+    createAction.setError('')
+  }
+
+  function closeEdit() {
+    setEditing(null)
+    setProfile({})
+    editAction.setError('')
+  }
+
   async function saveProfile() {
     await editAction.run(async () => {
       await api(`/investigators/${editing}/profile`, {
@@ -107,15 +120,32 @@ export default function Investigators() {
     <div className="space-y-6">
       <PageHeader title="Investigators" subtitle="Field investigators, coverage and current workload.">
         {canManage && (
-          <button type="button" onClick={() => setShowCreate((v) => !v)} className={btnPrimary}>
-            {showCreate ? 'Close' : 'New investigator'}
-          </button>
+          <Btn icon="plus" onClick={() => setShowCreate(true)}>
+            New investigator
+          </Btn>
         )}
       </PageHeader>
       <Alert error={loadError} />
 
-      {showCreate && (
-        <Panel title="Create investigator">
+      <Modal
+        open={showCreate}
+        onClose={closeCreate}
+        title="Create investigator"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeCreate}>Cancel</Btn>
+            <Btn
+              icon="plus"
+              loading={createAction.busy}
+              disabled={createAction.busy || !form.firstName || !form.lastName || !form.email || form.password.length < 12}
+              onClick={create}
+            >
+              {createAction.busy ? 'Saving…' : 'Create investigator'}
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[
               ['firstName', 'First name *'],
@@ -137,22 +167,25 @@ export default function Investigators() {
               <textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={inputCls} />
             </Field>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={createAction.error} />
-            <button
-              type="button"
-              disabled={createAction.busy || !form.firstName || !form.lastName || !form.email || form.password.length < 12}
-              onClick={create}
-              className={btnPrimary}
-            >
-              {createAction.busy ? 'Saving…' : 'Create investigator'}
-            </button>
           </div>
-        </Panel>
-      )}
+      </Modal>
 
-      {editing && (
-        <Panel title={`Edit profile — ${investigators.find((i) => i.id === editing)?.firstName || ''}`}>
+      <Modal
+        open={Boolean(editing)}
+        onClose={closeEdit}
+        title={`Edit profile — ${investigators.find((i) => i.id === editing)?.firstName || ''}`}
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeEdit}>Cancel</Btn>
+            <Btn icon="save" loading={editAction.busy} disabled={editAction.busy} onClick={saveProfile}>
+              Save profile
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {profileFields.map(([key, text]) => (
               <Field key={key} label={text}>
@@ -163,19 +196,10 @@ export default function Investigators() {
               <textarea rows={2} value={profile.notes} onChange={(e) => setProfile({ ...profile, notes: e.target.value })} className={inputCls} />
             </Field>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={editAction.error} />
-            <div className="flex gap-2">
-              <button type="button" disabled={editAction.busy} onClick={saveProfile} className={btnPrimary}>
-                Save profile
-              </button>
-              <button type="button" onClick={() => setEditing(null)} className={btnSecondary}>
-                Cancel
-              </button>
-            </div>
           </div>
-        </Panel>
-      )}
+      </Modal>
 
       <Table
         columns={['Name', 'Contact', 'Areas', 'Specialities', 'Availability', 'Active cases', 'Last login', ...(canManage ? [''] : [])]}
@@ -191,8 +215,12 @@ export default function Investigators() {
               {!i.isActive && <Badge status="INACTIVE" tone="slate" />}
             </Td>
             <Td>
-              <p>{i.email}</p>
-              <p className="text-xs text-slate-500">{i.phone || '—'}</p>
+              <p>
+                <EmailLink value={i.email} />
+              </p>
+              <p className="text-xs text-slate-500">
+                <PhoneLink value={i.phone} />
+              </p>
             </Td>
             <Td>{i.investigatorProfile?.areasCovered || '—'}</Td>
             <Td>{i.investigatorProfile?.specialities || '—'}</Td>

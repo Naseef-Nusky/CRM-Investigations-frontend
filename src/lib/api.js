@@ -1,37 +1,108 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api'
+const TOKEN_KEY = 'crm_accessToken'
+const USER_KEY = 'crm_user'
 
-let accessToken = localStorage.getItem('accessToken') || null
+let accessToken = localStorage.getItem(TOKEN_KEY) || localStorage.getItem('accessToken') || null
+let refreshPromise = null
+
+// Migrate legacy keys once.
+if (accessToken && !localStorage.getItem(TOKEN_KEY)) {
+  localStorage.setItem(TOKEN_KEY, accessToken)
+  localStorage.removeItem('accessToken')
+}
+if (localStorage.getItem('user') && !localStorage.getItem(USER_KEY)) {
+  localStorage.setItem(USER_KEY, localStorage.getItem('user'))
+  localStorage.removeItem('user')
+}
 
 export function setAccessToken(token) {
   accessToken = token
-  if (token) localStorage.setItem('accessToken', token)
-  else localStorage.removeItem('accessToken')
+  if (token) localStorage.setItem(TOKEN_KEY, token)
+  else localStorage.removeItem(TOKEN_KEY)
 }
 
 export function getAccessToken() {
   return accessToken
 }
 
+export function clearSessionStorage() {
+  setAccessToken(null)
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USER_KEY)
+  localStorage.removeItem('accessToken')
+  localStorage.removeItem('user')
+}
+
+function isAuthPath(path) {
+  return (
+    path.startsWith('/auth/login') ||
+    path.startsWith('/auth/signup') ||
+    path.startsWith('/auth/refresh') ||
+    path.startsWith('/auth/logout')
+  )
+}
+
 async function refreshAccessToken() {
-  const res = await fetch(`${API_URL}/auth/refresh`, {
-    method: 'POST',
+  if (refreshPromise) return refreshPromise
+
+  refreshPromise = (async () => {
+    const res = await fetch(`${API_URL}/auth/refresh?scope=crm`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope: 'crm' }),
+    })
+    if (!res.ok) {
+      clearSessionStorage()
+      throw new Error('Session expired')
+    }
+    const data = await res.json()
+    setAccessToken(data.data.accessToken)
+    if (data.data.user) localStorage.setItem(USER_KEY, JSON.stringify(data.data.user))
+    return data.data.accessToken
+  })()
+
+  try {
+    return await refreshPromise
+  } finally {
+    refreshPromise = null
+  }
+}
+
+/** Restore session from refresh cookie when access token is missing/expired. */
+export async function restoreSession() {
+  if (accessToken) {
+    try {
+      const res = await fetch(`${API_URL}/auth/me`, {
+        credentials: 'include',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      if (res.ok) {
+        const data = await res.json()
+        localStorage.setItem(USER_KEY, JSON.stringify(data.data.user))
+        return data.data.user
+      }
+    } catch {
+      // try refresh below
+    }
+  }
+  await refreshAccessToken()
+  const res = await fetch(`${API_URL}/auth/me`, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!res.ok) {
-    setAccessToken(null)
-    localStorage.removeItem('user')
+    clearSessionStorage()
     throw new Error('Session expired')
   }
   const data = await res.json()
-  setAccessToken(data.data.accessToken)
-  localStorage.setItem('user', JSON.stringify(data.data.user))
-  return data.data.accessToken
+  localStorage.setItem(USER_KEY, JSON.stringify(data.data.user))
+  return data.data.user
 }
 
 export async function api(path, options = {}) {
   const headers = {
-    'Content-Type': 'application/json',
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers || {}),
   }
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
@@ -42,12 +113,12 @@ export async function api(path, options = {}) {
     credentials: 'include',
   })
 
-  if (res.status === 401 && !options._retry) {
+  if (res.status === 401 && !options._retry && !isAuthPath(path)) {
     try {
       await refreshAccessToken()
       return api(path, { ...options, _retry: true })
     } catch {
-      // fall through
+      // fall through with original 401
     }
   }
 
@@ -61,12 +132,11 @@ export async function api(path, options = {}) {
   return payload
 }
 
-// Authenticated fetch that retries once after a token refresh. Used for non-JSON requests.
 async function authFetch(path, init = {}, retried = false) {
   const headers = { ...(init.headers || {}) }
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
   const res = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: 'include' })
-  if (res.status === 401 && !retried) {
+  if (res.status === 401 && !retried && !isAuthPath(path)) {
     try {
       await refreshAccessToken()
       return authFetch(path, init, true)
@@ -85,7 +155,6 @@ async function throwFromResponse(res) {
   throw error
 }
 
-// Multipart upload. Content-Type is intentionally NOT set so the browser adds the boundary.
 export async function apiUpload(path, formData) {
   const res = await authFetch(path, { method: 'POST', body: formData })
   if (!res.ok) await throwFromResponse(res)
@@ -100,7 +169,6 @@ function filenameFromResponse(res, fallbackName) {
   return filename
 }
 
-// Fetch a protected file with auth and trigger a browser download.
 export async function apiDownload(path, fallbackName = 'download') {
   const res = await authFetch(path)
   if (!res.ok) await throwFromResponse(res)
@@ -116,7 +184,6 @@ export async function apiDownload(path, fallbackName = 'download') {
   URL.revokeObjectURL(url)
 }
 
-// Fetch a protected file for in-app preview (caller must revoke objectUrl).
 export async function apiViewBlob(path, fallbackName = 'file') {
   const sep = path.includes('?') ? '&' : '?'
   const res = await authFetch(`${path}${sep}inline=1`)
@@ -128,7 +195,8 @@ export async function apiViewBlob(path, fallbackName = 'file') {
   return { objectUrl, blob, filename, contentType }
 }
 
-// Absolute URL for a backend path (only useful for public endpoints; protected files need apiDownload).
 export function fileUrl(path) {
   return `${API_URL}${path}`
 }
+
+export { USER_KEY }

@@ -1,7 +1,21 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { usePageCrumb } from '../context/PageMetaContext'
 import { api } from '../lib/api'
-import { Badge, btnPrimary, fmtDate, money } from '../components/ui'
+import { clientPath } from '../lib/refs'
+import {
+  Badge,
+  Btn,
+  EmailLink,
+  Loading,
+  MANAGEMENT_ROLES,
+  Modal,
+  PhoneLink,
+  btnPrimary,
+  fmtDate,
+  money,
+} from '../components/ui'
 
 function ServiceDiscussions({ clientId, initial }) {
   const [items, setItems] = useState(initial)
@@ -14,6 +28,7 @@ function ServiceDiscussions({ clientId, initial }) {
     notes: '',
   })
   const [error, setError] = useState('')
+  const [showForm, setShowForm] = useState(false)
 
   useEffect(() => {
     api('/services')
@@ -47,13 +62,23 @@ function ServiceDiscussions({ clientId, initial }) {
         agreedPrice: '',
         notes: '',
       })
+      setShowForm(false)
     } catch (err) {
       setError(err.message)
     }
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setForm({ serviceId: '', decision: 'DISCUSSED', quotedPrice: '', agreedPrice: '', notes: '' })
+    setError('')
+  }
+
   return (
     <div className="space-y-4 text-sm">
+      <div className="flex justify-end">
+        <Btn icon="plus" onClick={() => setShowForm(true)}>Add discussion</Btn>
+      </div>
       <ul className="space-y-2">
         {items.length === 0 && <li className="text-slate-500">No service discussions yet.</li>}
         {items.map((d) => (
@@ -68,72 +93,96 @@ function ServiceDiscussions({ clientId, initial }) {
           </li>
         ))}
       </ul>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-        <select
-          value={form.serviceId}
-          onChange={(e) => setForm((p) => ({ ...p, serviceId: e.target.value }))}
-          className="rounded-md border border-slate-300 px-3 py-2"
-        >
-          <option value="">Select service</option>
-          {services.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        <select
-          value={form.decision}
-          onChange={(e) => setForm((p) => ({ ...p, decision: e.target.value }))}
-          className="rounded-md border border-slate-300 px-3 py-2"
-        >
-          {['DISCUSSED', 'QUOTED', 'ACCEPTED', 'DECLINED'].map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
-        <input
-          placeholder="Quoted price"
-          value={form.quotedPrice}
-          onChange={(e) => setForm((p) => ({ ...p, quotedPrice: e.target.value }))}
-          className="rounded-md border border-slate-300 px-3 py-2"
-        />
-        <input
-          placeholder="Agreed price"
-          value={form.agreedPrice}
-          onChange={(e) => setForm((p) => ({ ...p, agreedPrice: e.target.value }))}
-          className="rounded-md border border-slate-300 px-3 py-2"
-        />
-      </div>
-      {error && <p className="text-red-600">{error}</p>}
-      <button type="button" onClick={save} className={btnPrimary}>
-        Add discussion
-      </button>
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Add service discussion"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="plus" onClick={save}>Add discussion</Btn>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <select
+            value={form.serviceId}
+            onChange={(e) => setForm((p) => ({ ...p, serviceId: e.target.value }))}
+            className="rounded-md border border-slate-300 px-3 py-2"
+          >
+            <option value="">Select service</option>
+            {services.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+          <select
+            value={form.decision}
+            onChange={(e) => setForm((p) => ({ ...p, decision: e.target.value }))}
+            className="rounded-md border border-slate-300 px-3 py-2"
+          >
+            {['DISCUSSED', 'QUOTED', 'ACCEPTED', 'DECLINED'].map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+          <input placeholder="Quoted price" value={form.quotedPrice} onChange={(e) => setForm((p) => ({ ...p, quotedPrice: e.target.value }))} className="rounded-md border border-slate-300 px-3 py-2" />
+          <input placeholder="Agreed price" value={form.agreedPrice} onChange={(e) => setForm((p) => ({ ...p, agreedPrice: e.target.value }))} className="rounded-md border border-slate-300 px-3 py-2" />
+        </div>
+        {error && <p className="mt-3 text-red-600">{error}</p>}
+      </Modal>
     </div>
   )
 }
 
 export default function ClientDetail() {
   const { id } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const canDelete = MANAGEMENT_ROLES.includes(user?.role)
   const [client, setClient] = useState(null)
   const [payments, setPayments] = useState(null)
   const [invoices, setInvoices] = useState(null)
   const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
-    api(`/clients/${id}`)
-      .then((res) => setClient(res.data.client))
+    api(`/clients/${encodeURIComponent(id)}`)
+      .then((res) => {
+        const next = res.data.client
+        setClient(next)
+        if (next.reference && decodeURIComponent(id) !== next.reference) {
+          navigate(clientPath(next), { replace: true })
+        }
+        return next
+      })
+      .then((next) => {
+        if (!next?.id) return
+        return Promise.all([
+          api(`/payments?clientId=${next.id}&limit=50`).then((res) => setPayments(res.data.payments)).catch(() => setPayments([])),
+          api(`/invoices?clientId=${next.id}&limit=50`).then((res) => setInvoices(res.data.invoices)).catch(() => setInvoices([])),
+        ])
+      })
       .catch((err) => setError(err.message))
-    api(`/payments?clientId=${id}&limit=50`)
-      .then((res) => setPayments(res.data.payments))
-      .catch(() => setPayments([]))
-    api(`/invoices?clientId=${id}&limit=50`)
-      .then((res) => setInvoices(res.data.invoices))
-      .catch(() => setInvoices([]))
-  }, [id])
+  }, [id, navigate])
 
-  if (error) return <p className="text-red-600">{error}</p>
-  if (!client) return <p className="text-slate-600">Loading client…</p>
+  usePageCrumb(client?.reference || null)
+
+  async function removeClient() {
+    setDeleting(true)
+    setError('')
+    try {
+      await api(`/clients/${encodeURIComponent(client.id)}`, { method: 'DELETE' })
+      navigate('/clients')
+    } catch (err) {
+      setError(err.message)
+      setDeleting(false)
+      setConfirmDelete(false)
+    }
+  }
+
+  if (error && !client) return <p className="text-red-600">{error}</p>
+  if (!client) return <Loading label="Loading client…" size="lg" center />
 
   return (
     <div className="space-y-6">
@@ -144,13 +193,45 @@ export default function ClientDetail() {
           </Link>
           <h2 className="text-2xl font-semibold text-slate-900 mt-2">{client.fullName}</h2>
           <p className="text-sm text-slate-600 mt-1">
-            {client.telephone || 'No phone'} · {client.email || 'No email'}
+            Client ID {client.reference || '—'}
+            {' · '}
+            <PhoneLink value={client.telephone} empty="No phone" /> ·{' '}
+            <EmailLink value={client.email} empty="No email" />
           </p>
         </div>
-        <Link to={`/cases?clientId=${client.id}`} className={btnPrimary}>
-          New case
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to={`/cases?clientId=${client.id}`} className={btnPrimary}>
+            New case
+          </Link>
+          {canDelete && (
+            <Btn variant="danger" onClick={() => setConfirmDelete(true)}>
+              Delete client
+            </Btn>
+          )}
+        </div>
       </div>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+
+      <Modal
+        open={confirmDelete}
+        onClose={() => !deleting && setConfirmDelete(false)}
+        title="Delete client?"
+        footer={
+          <>
+            <Btn variant="secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </Btn>
+            <Btn variant="danger" loading={deleting} disabled={deleting} onClick={removeClient}>
+              Delete permanently
+            </Btn>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-700">
+          This removes <span className="font-medium">{client.fullName}</span> and related cases,
+          payments, documents and enquiries. This cannot be undone.
+        </p>
+      </Modal>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <section className="bg-white border border-slate-200 rounded-lg p-5 lg:col-span-1">
@@ -253,7 +334,11 @@ export default function ClientDetail() {
         <section className="bg-white border border-slate-200 rounded-lg p-5">
           <h3 className="font-semibold mb-3">Payments</h3>
           <ul className="space-y-3 text-sm">
-            {payments === null && <li className="text-slate-500">Loading…</li>}
+            {payments === null && (
+              <li className="py-6">
+                <Loading label="Loading payments…" size="sm" center className="min-h-0" />
+              </li>
+            )}
             {payments?.length === 0 && <li className="text-slate-500">No payments.</li>}
             {payments?.map((p) => (
               <li key={p.id} className="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">
@@ -273,7 +358,11 @@ export default function ClientDetail() {
         <section className="bg-white border border-slate-200 rounded-lg p-5">
           <h3 className="font-semibold mb-3">Invoices</h3>
           <ul className="space-y-3 text-sm">
-            {invoices === null && <li className="text-slate-500">Loading…</li>}
+            {invoices === null && (
+              <li className="py-6">
+                <Loading label="Loading invoices…" size="sm" center className="min-h-0" />
+              </li>
+            )}
             {invoices?.length === 0 && <li className="text-slate-500">No invoices.</li>}
             {invoices?.map((i) => (
               <li key={i.id} className="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">

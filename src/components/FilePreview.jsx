@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiDownload, apiViewBlob } from '../lib/api'
-import { btnSecondary, btnSmall } from './ui'
+import { Loading, btnSecondary, btnSmall } from './ui'
 
 function canPreview(contentType = '', filename = '') {
   const type = contentType.toLowerCase()
@@ -76,7 +76,7 @@ export default function FilePreview({ open, title, path, filename, onClose }) {
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto bg-slate-50 p-3 sm:p-4">
-          {loading && <p className="text-sm text-slate-600">Loading preview…</p>}
+          {loading && <Loading label="Loading preview…" size="lg" center className="min-h-[50vh]" />}
           {error && <p className="text-sm text-red-600">{error}</p>}
           {!loading && !error && preview?.kind === 'image' && (
             <img src={preview.objectUrl} alt={preview.filename} className="max-w-full max-h-[75vh] mx-auto rounded-lg shadow" />

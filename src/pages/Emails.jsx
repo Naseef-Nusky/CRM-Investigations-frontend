@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
+import { clientPath } from '../lib/refs'
 import {
   Alert,
   Badge,
+  Btn,
   Field,
+  Modal,
   PageHeader,
-  Panel,
   Table,
   Td,
   Tr,
-  btnPrimary,
   btnSecondary,
   btnSmall,
+  EmailLink,
   fmtDateTime,
   inputCls,
   useAction,
@@ -45,6 +47,12 @@ export default function Emails() {
 
   function set(key, value) {
     setForm((prev) => ({ ...prev, [key]: value }))
+  }
+
+  function closeForm() {
+    setShowForm(false)
+    setForm(emptyForm)
+    action.setError('')
   }
 
   function onClientChange(clientId) {
@@ -107,14 +115,26 @@ export default function Emails() {
   return (
     <div className="space-y-6">
       <PageHeader title="Emails" subtitle="Correspondence log and composer.">
-        <button type="button" onClick={() => setShowForm((v) => !v)} className={btnPrimary}>
-          {showForm ? 'Close' : 'Compose'}
-        </button>
+        <Btn icon="plus" onClick={() => setShowForm(true)}>
+          Compose
+        </Btn>
       </PageHeader>
       <Alert error={loadError} success={!showForm ? action.success : ''} />
 
-      {showForm && (
-        <Panel title="Compose email">
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="Compose email"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="send" loading={action.busy} disabled={action.busy || !form.subject || !form.body} onClick={send}>
+              {action.busy ? 'Saving…' : 'Send'}
+            </Btn>
+          </>
+        }
+      >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Field label="Client">
               <select value={form.clientId} onChange={(e) => onClientChange(e.target.value)} className={inputCls}>
@@ -163,14 +183,10 @@ export default function Emails() {
               <textarea rows={10} value={form.body} onChange={(e) => set('body', e.target.value)} className={inputCls} />
             </Field>
           </div>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4">
             <Alert error={action.error} />
-            <button type="button" disabled={action.busy || !form.subject || !form.body} onClick={send} className={btnPrimary}>
-              {action.busy ? 'Sending…' : 'Send'}
-            </button>
           </div>
-        </Panel>
-      )}
+      </Modal>
 
       <Table columns={['Date', 'Direction', 'Subject', 'Recipient', 'Client', 'Case', 'Template']} isEmpty={emails.length === 0} empty="No emails logged.">
         {emails.map((e) => (
@@ -194,10 +210,12 @@ export default function Emails() {
                 </div>
               )}
             </Td>
-            <Td>{e.recipient || '—'}</Td>
+            <Td>
+              <EmailLink value={e.recipient} />
+            </Td>
             <Td>
               {e.client ? (
-                <Link to={`/clients/${e.client.id}`} className="hover:underline">
+                <Link to={clientPath(e.client)} className="hover:underline">
                   {e.client.fullName}
                 </Link>
               ) : (

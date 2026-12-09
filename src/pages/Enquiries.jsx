@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
+import { clientPath } from '../lib/refs'
+import { Btn, Modal } from '../components/ui'
+
+const emptyForm = {
+  clientId: '',
+  serviceId: '',
+  summary: '',
+  source: 'CLIENT_TELEPHONE',
+  notes: '',
+}
 
 export default function Enquiries() {
   const [enquiries, setEnquiries] = useState([])
@@ -8,13 +18,7 @@ export default function Enquiries() {
   const [services, setServices] = useState([])
   const [showForm, setShowForm] = useState(false)
   const [error, setError] = useState('')
-  const [form, setForm] = useState({
-    clientId: '',
-    serviceId: '',
-    summary: '',
-    source: 'CLIENT_TELEPHONE',
-    notes: '',
-  })
+  const [form, setForm] = useState(emptyForm)
 
   async function load() {
     const [enq, cli, svc] = await Promise.all([
@@ -46,17 +50,17 @@ export default function Enquiries() {
         }),
       })
       setShowForm(false)
-      setForm({
-        clientId: '',
-        serviceId: '',
-        summary: '',
-        source: 'CLIENT_TELEPHONE',
-        notes: '',
-      })
+      setForm(emptyForm)
       await load()
     } catch (err) {
       setError(err.message)
     }
+  }
+
+  function closeForm() {
+    setShowForm(false)
+    setForm(emptyForm)
+    setError('')
   }
 
   return (
@@ -66,17 +70,24 @@ export default function Enquiries() {
           <h2 className="text-2xl font-semibold text-slate-900">Enquiries</h2>
           <p className="text-sm text-slate-600 mt-1">Track new and outstanding enquiries.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="rounded-md bg-slate-900 text-white px-4 py-2 text-sm"
-        >
-          {showForm ? 'Close' : 'New enquiry'}
-        </button>
+        <Btn icon="plus" variant="dark" onClick={() => setShowForm(true)}>
+          New enquiry
+        </Btn>
       </div>
 
-      {showForm && (
-        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+      <Modal
+        open={showForm}
+        onClose={closeForm}
+        title="New enquiry"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeForm}>Cancel</Btn>
+            <Btn icon="save" variant="dark" onClick={save}>Save enquiry</Btn>
+          </>
+        }
+      >
+        <div className="space-y-3">
           <label className="block text-sm">
             <span className="text-slate-600">Client *</span>
             <select
@@ -117,15 +128,8 @@ export default function Enquiries() {
             />
           </label>
           {error && <p className="text-sm text-red-600">{error}</p>}
-          <button
-            type="button"
-            onClick={save}
-            className="rounded-md bg-slate-900 text-white px-4 py-2 text-sm"
-          >
-            Save enquiry
-          </button>
         </div>
-      )}
+      </Modal>
 
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <table className="w-full text-sm text-left">
@@ -142,7 +146,7 @@ export default function Enquiries() {
             {enquiries.map((e) => (
               <tr key={e.id} className="border-b border-slate-100">
                 <td className="px-4 py-3">
-                  <Link to={`/clients/${e.client.id}`} className="hover:underline">
+                  <Link to={clientPath(e.client)} className="hover:underline">
                     {e.client.fullName}
                   </Link>
                 </td>
