@@ -28,6 +28,12 @@ body {
   touch-action: manipulation;
 }
 
+input::placeholder,
+textarea::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+}
+
 @media (display-mode: standalone) {
   body {
     user-select: none;

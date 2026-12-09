@@ -9,6 +9,7 @@ import {
   Btn,
   FINANCE_ROLES,
   Field,
+  MANAGEMENT_ROLES,
   Modal,
   PAYMENT_STATUSES,
   PageHeader,
@@ -25,9 +26,21 @@ import {
   useAction,
 } from '../components/ui'
 
+const emptyPayment = {
+  clientId: '',
+  investigationId: '',
+  amount: '',
+  method: '',
+  terminalReference: '',
+  status: 'PAYMENT_RECEIVED',
+  notes: '',
+}
+const emptyInvoice = { clientId: '', investigationId: '', amount: '' }
+
 export default function Finance() {
   const { user } = useAuth()
   const canSeeSummary = FINANCE_ROLES.includes(user?.role)
+  const canManage = MANAGEMENT_ROLES.includes(user?.role) || user?.role === 'ACCOUNTS'
   const [period, setPeriod] = useState('daily')
   const [summary, setSummary] = useState(null)
   const [payments, setPayments] = useState([])
@@ -35,7 +48,9 @@ export default function Finance() {
   const [clients, setClients] = useState([])
   const [cases, setCases] = useState([])
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ clientId: '', investigationId: '', amount: '', method: '', terminalReference: '', status: 'PAYMENT_RECEIVED', notes: '' })
+  const [showInvoiceForm, setShowInvoiceForm] = useState(false)
+  const [form, setForm] = useState(emptyPayment)
+  const [invoiceForm, setInvoiceForm] = useState(emptyInvoice)
   const [loadError, setLoadError] = useState('')
   const action = useAction()
   const exportAction = useAction()
@@ -63,10 +78,17 @@ export default function Finance() {
   }, [period])
 
   const clientCases = cases.filter((c) => !form.clientId || c.client?.id === form.clientId)
+  const invoiceCases = cases.filter((c) => !invoiceForm.clientId || c.client?.id === invoiceForm.clientId)
 
   function closeForm() {
     setShowForm(false)
-    setForm({ clientId: '', investigationId: '', amount: '', method: '', terminalReference: '', status: 'PAYMENT_RECEIVED', notes: '' })
+    setForm(emptyPayment)
+    action.setError('')
+  }
+
+  function closeInvoiceForm() {
+    setShowInvoiceForm(false)
+    setInvoiceForm(emptyInvoice)
     action.setError('')
   }
 
@@ -84,10 +106,42 @@ export default function Finance() {
           notes: form.notes || null,
         }),
       })
-      setForm({ clientId: '', investigationId: '', amount: '', method: '', terminalReference: '', status: 'PAYMENT_RECEIVED', notes: '' })
+      setForm(emptyPayment)
       setShowForm(false)
       await Promise.all([loadLists(), loadSummary()])
     }, 'Payment recorded')
+  }
+
+  async function createInvoice() {
+    await action.run(async () => {
+      await api('/invoices', {
+        method: 'POST',
+        body: JSON.stringify({
+          clientId: invoiceForm.clientId || undefined,
+          investigationId: invoiceForm.investigationId || undefined,
+          amount: invoiceForm.amount ? Number(invoiceForm.amount) : undefined,
+        }),
+      })
+      setInvoiceForm(emptyInvoice)
+      setShowInvoiceForm(false)
+      await Promise.all([loadLists(), loadSummary()])
+    }, 'Invoice created')
+  }
+
+  async function removePayment(p) {
+    if (!window.confirm(`Delete payment of ${money(p.amount)} for ${p.client?.fullName || 'client'}?`)) return
+    await action.run(async () => {
+      await api(`/payments/${p.id}`, { method: 'DELETE' })
+      await Promise.all([loadLists(), loadSummary()])
+    }, 'Payment deleted')
+  }
+
+  async function removeInvoice(inv) {
+    if (!window.confirm(`Delete invoice ${inv.invoiceNumber}?`)) return
+    await action.run(async () => {
+      await api(`/invoices/${inv.id}`, { method: 'DELETE' })
+      await Promise.all([loadLists(), loadSummary()])
+    }, 'Invoice deleted')
   }
 
   async function invoiceStatus(inv, paymentStatus) {
@@ -120,6 +174,9 @@ export default function Finance() {
             </Btn>
           </>
         )}
+        <Btn icon="plus" variant="secondary" onClick={() => setShowInvoiceForm(true)}>
+          Create invoice
+        </Btn>
         <Btn icon="plus" onClick={() => setShowForm(true)}>
           Record payment
         </Btn>
@@ -316,9 +373,75 @@ export default function Finance() {
           </div>
       </Modal>
 
+      <Modal
+        open={showInvoiceForm}
+        onClose={closeInvoiceForm}
+        title="Create invoice"
+        size="lg"
+        footer={
+          <>
+            <Btn variant="secondary" onClick={closeInvoiceForm}>Cancel</Btn>
+            <Btn
+              icon="plus"
+              loading={action.busy}
+              disabled={action.busy || (!invoiceForm.clientId && !invoiceForm.investigationId)}
+              onClick={createInvoice}
+            >
+              Create invoice
+            </Btn>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <Field label="Client">
+            <select
+              value={invoiceForm.clientId}
+              onChange={(e) => setInvoiceForm({ ...invoiceForm, clientId: e.target.value, investigationId: '' })}
+              className={inputCls}
+            >
+              <option value="">Select client…</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.fullName}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Case">
+            <select
+              value={invoiceForm.investigationId}
+              onChange={(e) => setInvoiceForm({ ...invoiceForm, investigationId: e.target.value })}
+              className={inputCls}
+            >
+              <option value="">Optional</option>
+              {invoiceCases.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.reference} — {c.client?.fullName}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Amount (£)">
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={invoiceForm.amount}
+              onChange={(e) => setInvoiceForm({ ...invoiceForm, amount: e.target.value })}
+              className={inputCls}
+              placeholder="Uses case price if blank"
+            />
+          </Field>
+        </div>
+        <p className="mt-3 text-xs text-slate-500">Provide a client or case. Amount is optional when the case has an agreed/quoted price.</p>
+        <div className="mt-4">
+          <Alert error={action.error} />
+        </div>
+      </Modal>
+
       <section className="space-y-3">
         <h3 className="font-semibold text-slate-900">Recent payments</h3>
-        <Table columns={['Date', 'Client', 'Case', 'Amount', 'Status', 'Method', 'Recorded by']} isEmpty={payments.length === 0} empty="No payments yet.">
+        <Table columns={['Date', 'Client', 'Case', 'Amount', 'Status', 'Method', 'Recorded by', '']} isEmpty={payments.length === 0} empty="No payments yet.">
           {payments.map((p) => (
             <Tr key={p.id}>
               <Td>{fmtDate(p.receivedAt)}</Td>
@@ -342,6 +465,13 @@ export default function Finance() {
               </Td>
               <Td>{p.method || '—'}</Td>
               <Td>{p.recordedBy ? `${p.recordedBy.firstName} ${p.recordedBy.lastName}` : '—'}</Td>
+              <Td>
+                {canManage && (
+                  <Btn variant="small" className="text-red-700 border-red-200 hover:bg-red-50" loading={action.busy} disabled={action.busy} onClick={() => removePayment(p)}>
+                    Delete
+                  </Btn>
+                )}
+              </Td>
             </Tr>
           ))}
         </Table>
@@ -376,9 +506,16 @@ export default function Finance() {
                 </select>
               </Td>
               <Td>
-                <button type="button" onClick={() => action.run(() => apiDownload(`/invoices/${i.id}/download`, `${i.invoiceNumber}.pdf`))} className={btnSmall}>
-                  Download
-                </button>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" onClick={() => action.run(() => apiDownload(`/invoices/${i.id}/download`, `${i.invoiceNumber}.pdf`))} className={btnSmall}>
+                    Download
+                  </button>
+                  {canManage && (
+                    <Btn variant="small" className="text-red-700 border-red-200 hover:bg-red-50" loading={action.busy} disabled={action.busy} onClick={() => removeInvoice(i)}>
+                      Delete
+                    </Btn>
+                  )}
+                </div>
               </Td>
             </Tr>
           ))}

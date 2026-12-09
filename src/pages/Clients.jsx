@@ -123,20 +123,21 @@ export default function Clients() {
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[
-              ['fullName', 'Full name *'],
-              ['telephone', 'Telephone'],
-              ['email', 'Email'],
-              ['addressLine1', 'Address'],
-              ['city', 'City'],
-              ['postcode', 'Postcode'],
-              ['enquirySource', 'Enquiry source'],
-            ].map(([key, label]) => (
+              ['fullName', 'Full name *', 'e.g. Amelia Hughes'],
+              ['telephone', 'Telephone', '07xxx xxxxxx'],
+              ['email', 'Email', 'name@example.com'],
+              ['addressLine1', 'Address', 'Street address'],
+              ['city', 'City', 'Town or city'],
+              ['postcode', 'Postcode', 'e.g. SW1A 1AA'],
+              ['enquirySource', 'Enquiry source', 'Web, referral, phone…'],
+            ].map(([key, label, hint]) => (
               <label key={key} className="text-sm">
                 <span className="text-slate-600">{label}</span>
                 <input
                   value={form[key]}
                   onChange={(e) => updateField(key, e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+                  placeholder={hint}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 placeholder:text-slate-400"
                 />
               </label>
             ))}
@@ -146,7 +147,8 @@ export default function Clients() {
                 value={form.notes}
                 onChange={(e) => updateField('notes', e.target.value)}
                 rows={3}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+                placeholder="Optional notes…"
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 placeholder:text-slate-400"
               />
             </label>
           </div>

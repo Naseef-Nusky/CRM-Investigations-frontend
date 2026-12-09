@@ -343,14 +343,22 @@ function UsersTab() {
     })
   }
 
+  async function removeUser(u) {
+    if (!window.confirm(`Permanently delete ${u.firstName} ${u.lastName}? This cannot be undone.`)) return
+    await action.run(async () => {
+      await api(`/auth/users/${u.id}`, { method: 'DELETE' })
+      await load()
+    }, 'User deleted')
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
         <Btn icon="plus" onClick={() => setShowForm(true)}>
-          New user
+          Create user
         </Btn>
       </div>
-      <Alert error={loadError || action.error} />
+      <Alert error={loadError || action.error} success={action.success} />
       <Modal
         open={showForm}
         onClose={closeForm}
@@ -372,13 +380,18 @@ function UsersTab() {
       >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[
-              ['firstName', 'First name *'],
-              ['lastName', 'Last name *'],
-              ['email', 'Email *'],
-              ['phone', 'Phone'],
-            ].map(([key, text]) => (
+              ['firstName', 'First name *', 'e.g. Jane'],
+              ['lastName', 'Last name *', 'e.g. Smith'],
+              ['email', 'Email *', 'jane.smith@company.com'],
+              ['phone', 'Phone', '07xxx xxxxxx'],
+            ].map(([key, text, hint]) => (
               <Field key={key} label={text}>
-                <input value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className={inputCls} />
+                <input
+                  value={form[key]}
+                  onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                  placeholder={hint}
+                  className={inputCls}
+                />
               </Field>
             ))}
             <Field label="Role *">
@@ -391,7 +404,13 @@ function UsersTab() {
               </select>
             </Field>
             <Field label="Password * (min 12 characters)">
-              <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={inputCls} />
+              <input
+                type="password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="12+ chars, upper, lower, number, symbol"
+                className={inputCls}
+              />
             </Field>
           </div>
           <div className="mt-4">
@@ -413,15 +432,26 @@ function UsersTab() {
             </Td>
             <Td>{fmtDate(u.lastLoginAt)}</Td>
             <Td>
-              <Btn
-                variant="small"
-                className={u.isActive ? 'text-red-700 border-red-200 hover:bg-red-50' : ''}
-                loading={action.busy}
-                disabled={action.busy}
-                onClick={() => toggleActive(u)}
-              >
-                {u.isActive ? 'Deactivate' : 'Activate'}
-              </Btn>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Btn
+                  variant="small"
+                  className={u.isActive ? 'text-amber-800 border-amber-200 hover:bg-amber-50' : ''}
+                  loading={action.busy}
+                  disabled={action.busy}
+                  onClick={() => toggleActive(u)}
+                >
+                  {u.isActive ? 'Deactivate' : 'Activate'}
+                </Btn>
+                <Btn
+                  variant="small"
+                  className="text-red-700 border-red-200 hover:bg-red-50"
+                  loading={action.busy}
+                  disabled={action.busy}
+                  onClick={() => removeUser(u)}
+                >
+                  Delete
+                </Btn>
+              </div>
             </Td>
           </Tr>
         ))}
