@@ -9,11 +9,13 @@ import {
   Btn,
   FINANCE_ROLES,
   Field,
+  Loading,
   MANAGEMENT_ROLES,
   Modal,
   PAYMENT_STATUSES,
   PageHeader,
   Panel,
+  SearchInput,
   Stat,
   Table,
   Td,
@@ -22,6 +24,7 @@ import {
   fmtDate,
   inputCls,
   label,
+  matchesName,
   money,
   useAction,
 } from '../components/ui'
@@ -52,7 +55,16 @@ export default function Finance() {
   const [form, setForm] = useState(emptyPayment)
   const [invoiceForm, setInvoiceForm] = useState(emptyInvoice)
   const [loadError, setLoadError] = useState('')
+  const [listsLoading, setListsLoading] = useState(true)
+  const [summaryLoading, setSummaryLoading] = useState(canSeeSummary)
+  const [nameQ, setNameQ] = useState('')
   const action = useAction()
+  const visiblePayments = payments.filter((p) =>
+    matchesName(nameQ, p.client?.fullName, p.investigation?.reference, p.method)
+  )
+  const visibleInvoices = invoices.filter((i) =>
+    matchesName(nameQ, i.client?.fullName, i.invoiceNumber, i.investigation?.reference)
+  )
   const exportAction = useAction()
 
   async function loadLists() {
@@ -68,14 +80,21 @@ export default function Finance() {
   }
 
   useEffect(() => {
-    loadLists().catch((err) => setLoadError(err.message))
+    setListsLoading(true)
+    loadLists()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setListsLoading(false))
     api('/clients?limit=100').then((r) => setClients(r.data.clients)).catch(() => {})
     api('/investigations?limit=100').then((r) => setCases(r.data.investigations)).catch(() => {})
   }, [])
 
   useEffect(() => {
-    loadSummary().catch((err) => setLoadError(err.message))
-  }, [period])
+    if (!canSeeSummary) return
+    setSummaryLoading(true)
+    loadSummary()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setSummaryLoading(false))
+  }, [period, canSeeSummary])
 
   const clientCases = cases.filter((c) => !form.clientId || c.client?.id === form.clientId)
   const invoiceCases = cases.filter((c) => !invoiceForm.clientId || c.client?.id === invoiceForm.clientId)
@@ -182,6 +201,10 @@ export default function Finance() {
         </Btn>
       </PageHeader>
       <Alert error={loadError || exportAction.error} success={action.success} />
+
+      {canSeeSummary && summaryLoading && !summary && (
+        <Loading label="Loading finance summary…" size="lg" center />
+      )}
 
       {summary && (
         <>
@@ -439,10 +462,22 @@ export default function Finance() {
         </div>
       </Modal>
 
+      <SearchInput
+        value={nameQ}
+        onChange={(e) => setNameQ(e.target.value)}
+        placeholder="Filter by client name…"
+        className="w-full sm:max-w-sm"
+      />
+
       <section className="space-y-3">
         <h3 className="font-semibold text-slate-900">Recent payments</h3>
-        <Table columns={['Date', 'Client', 'Case', 'Amount', 'Status', 'Method', 'Recorded by', '']} isEmpty={payments.length === 0} empty="No payments yet.">
-          {payments.map((p) => (
+        <Table
+          columns={['Date', 'Client', 'Case', 'Amount', 'Status', 'Method', 'Recorded by', '']}
+          loading={listsLoading}
+          isEmpty={visiblePayments.length === 0}
+          empty={nameQ.trim() ? 'No payments match that name.' : 'No payments yet.'}
+        >
+          {visiblePayments.map((p) => (
             <Tr key={p.id}>
               <Td>{fmtDate(p.receivedAt)}</Td>
               <Td>
@@ -480,8 +515,13 @@ export default function Finance() {
       <section className="space-y-3">
         <h3 className="font-semibold text-slate-900">Invoices</h3>
         <Alert error={action.error} />
-        <Table columns={['Invoice', 'Date', 'Client', 'Case', 'Amount', 'Payment status', '']} isEmpty={invoices.length === 0} empty="No invoices yet.">
-          {invoices.map((i) => (
+        <Table
+          columns={['Invoice', 'Date', 'Client', 'Case', 'Amount', 'Payment status', '']}
+          loading={listsLoading}
+          isEmpty={visibleInvoices.length === 0}
+          empty={nameQ.trim() ? 'No invoices match that name.' : 'No invoices yet.'}
+        >
+          {visibleInvoices.map((i) => (
             <Tr key={i.id}>
               <Td className="font-medium text-slate-900">{i.invoiceNumber}</Td>
               <Td>{fmtDate(i.createdAt)}</Td>

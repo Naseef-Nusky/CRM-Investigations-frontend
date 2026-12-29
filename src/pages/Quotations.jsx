@@ -11,6 +11,7 @@ import {
   MANAGEMENT_ROLES,
   Modal,
   PageHeader,
+  SearchInput,
   Table,
   Td,
   Tr,
@@ -18,6 +19,7 @@ import {
   fmtDate,
   fmtDateTime,
   inputCls,
+  matchesName,
   money,
   toIso,
   useAction,
@@ -35,7 +37,12 @@ export default function Quotations() {
   const [status, setStatus] = useState('')
   const [form, setForm] = useState(emptyForm)
   const [showForm, setShowForm] = useState(false)
+  const [nameQ, setNameQ] = useState('')
   const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const visibleQuotes = quotations.filter((q) =>
+    matchesName(nameQ, q.enquiry?.client?.fullName, q.service?.name, q.details)
+  )
   const action = useAction()
 
   async function load(s = status) {
@@ -44,7 +51,11 @@ export default function Quotations() {
   }
 
   useEffect(() => {
-    load().catch((err) => setLoadError(err.message))
+    setLoading(true)
+    setLoadError('')
+    load()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false))
   }, [status])
 
   useEffect(() => {
@@ -113,8 +124,13 @@ export default function Quotations() {
       </PageHeader>
       <Alert error={loadError} />
 
-      <div className="flex items-center gap-2 text-sm">
-        <span className="text-slate-600">Status</span>
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
+        <SearchInput
+          value={nameQ}
+          onChange={(e) => setNameQ(e.target.value)}
+          placeholder="Filter by client or service name…"
+          className="w-full sm:flex-1 sm:max-w-sm"
+        />
         <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 bg-white">
           <option value="">All</option>
           {STATUSES.map((s) => (
@@ -179,10 +195,11 @@ export default function Quotations() {
 
       <Table
         columns={['Service', 'Client / enquiry', 'Amount', 'Status', 'Follow-up', 'Created', '']}
-        isEmpty={quotations.length === 0}
-        empty="No quotations."
+        loading={loading}
+        isEmpty={visibleQuotes.length === 0}
+        empty={nameQ.trim() ? 'No quotations match that name.' : 'No quotations.'}
       >
-        {quotations.map((q) => (
+        {visibleQuotes.map((q) => (
           <Tr key={q.id}>
             <Td className="font-medium text-slate-900">{q.service?.name || '—'}</Td>
             <Td>

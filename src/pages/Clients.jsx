@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { clientPath } from '../lib/refs'
-import { Btn, EmailLink, Modal, PhoneLink, SearchInput } from '../components/ui'
+import { Btn, EmailLink, Loading, Modal, PhoneLink, SearchInput } from '../components/ui'
 
 const emptyForm = {
   fullName: '',
@@ -23,14 +23,24 @@ export default function Clients() {
   const [duplicates, setDuplicates] = useState([])
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   async function load(search = q) {
     const res = await api(`/clients?q=${encodeURIComponent(search)}`)
     setClients(res.data.clients)
   }
 
+  async function loadWithSpinner(search = q) {
+    setLoading(true)
+    try {
+      await load(search)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   useEffect(() => {
-    load().catch((err) => setError(err.message))
+    loadWithSpinner().catch((err) => setError(err.message))
   }, [])
 
   function updateField(key, value) {
@@ -91,14 +101,14 @@ export default function Clients() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          load().catch((err) => setError(err.message))
+          loadWithSpinner().catch((err) => setError(err.message))
         }}
         className="flex flex-col sm:flex-row gap-2"
       >
         <SearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search name, email, phone…"
+          placeholder="Filter by name, email, phone…"
           className="w-full sm:flex-1"
         />
         <Btn type="submit" icon="search" variant="secondary" className="shrink-0">
@@ -175,6 +185,9 @@ export default function Clients() {
         </div>
       </Modal>
 
+      {loading ? (
+        <Loading label="Loading clients…" size="lg" center />
+      ) : (
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50 text-slate-500 border-b">
@@ -188,6 +201,13 @@ export default function Clients() {
             </tr>
           </thead>
           <tbody>
+            {clients.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-slate-500 text-center">
+                  {q.trim() ? 'No clients match that search.' : 'No clients yet.'}
+                </td>
+              </tr>
+            )}
             {clients.map((c) => (
               <tr key={c.id} className="border-b border-slate-100 hover:bg-slate-50">
                 <td className="px-4 py-3">
@@ -217,6 +237,7 @@ export default function Clients() {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   )
 }

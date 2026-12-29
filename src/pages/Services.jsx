@@ -7,12 +7,14 @@ import {
   Field,
   Modal,
   PageHeader,
+  SearchInput,
   Table,
   Td,
   Tr,
   btnSecondary,
   btnSmall,
   inputCls,
+  matchesName,
   money,
   numOrNull,
   useAction,
@@ -107,10 +109,13 @@ export default function Services() {
   const { user } = useAuth()
   const canEdit = ['SUPER_ADMIN', 'MANAGEMENT'].includes(user?.role)
   const [services, setServices] = useState([])
+  const [nameQ, setNameQ] = useState('')
   const [form, setForm] = useState(emptyForm)
+  const visibleServices = services.filter((s) => matchesName(nameQ, s.name, s.description, s.specialities))
   const [editingId, setEditingId] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
   const action = useAction()
 
   async function load() {
@@ -119,7 +124,10 @@ export default function Services() {
   }
 
   useEffect(() => {
-    load().catch((err) => setLoadError(err.message))
+    setLoading(true)
+    load()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false))
   }, [])
 
   function set(key, value) {
@@ -207,6 +215,13 @@ export default function Services() {
       </PageHeader>
       <Alert error={loadError || action.error} />
 
+      <SearchInput
+        value={nameQ}
+        onChange={(e) => setNameQ(e.target.value)}
+        placeholder="Filter by service name…"
+        className="w-full sm:max-w-sm"
+      />
+
       <Modal
         open={showForm}
         onClose={closeForm}
@@ -265,10 +280,11 @@ export default function Services() {
 
       <Table
         columns={['Name', 'Price', 'Required forms', 'Specialities', 'Status', ...(canEdit ? [''] : [])]}
-        isEmpty={services.length === 0}
-        empty="No services yet. Add a service to use it on cases and enquiries."
+        loading={loading}
+        isEmpty={visibleServices.length === 0}
+        empty={nameQ.trim() ? 'No services match that name.' : 'No services yet. Add a service to use it on cases and enquiries.'}
       >
-        {services.map((s) => (
+        {visibleServices.map((s) => (
           <Tr key={s.id}>
             <Td>
               <p className="font-medium text-slate-900">{s.name}</p>

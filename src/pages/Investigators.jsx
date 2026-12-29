@@ -9,6 +9,7 @@ import {
   MANAGEMENT_ROLES,
   Modal,
   PageHeader,
+  SearchInput,
   Table,
   Td,
   Tr,
@@ -17,6 +18,7 @@ import {
   PhoneLink,
   fmtDate,
   inputCls,
+  matchesName,
   PasswordInput,
   useAction,
 } from '../components/ui'
@@ -43,13 +45,18 @@ export default function Investigators() {
   const { user } = useAuth()
   const canManage = MANAGEMENT_ROLES.includes(user?.role)
   const [investigators, setInvestigators] = useState([])
+  const [nameQ, setNameQ] = useState('')
   const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
   const [form, setForm] = useState(emptyCreate)
   const [editing, setEditing] = useState(null)
   const [profile, setProfile] = useState({})
   const createAction = useAction()
   const editAction = useAction()
+  const visibleInvestigators = investigators.filter((i) =>
+    matchesName(nameQ, i.firstName, i.lastName, `${i.firstName} ${i.lastName}`, i.email)
+  )
 
   async function load() {
     const res = await api('/investigators')
@@ -57,7 +64,10 @@ export default function Investigators() {
   }
 
   useEffect(() => {
-    load().catch((err) => setLoadError(err.message))
+    setLoading(true)
+    load()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false))
   }, [])
 
   async function create() {
@@ -127,6 +137,13 @@ export default function Investigators() {
         )}
       </PageHeader>
       <Alert error={loadError} />
+
+      <SearchInput
+        value={nameQ}
+        onChange={(e) => setNameQ(e.target.value)}
+        placeholder="Filter by name…"
+        className="w-full sm:max-w-sm"
+      />
 
       <Modal
         open={showCreate}
@@ -204,10 +221,11 @@ export default function Investigators() {
 
       <Table
         columns={['Name', 'Contact', 'Areas', 'Specialities', 'Availability', 'Active cases', 'Last login', ...(canManage ? [''] : [])]}
-        isEmpty={investigators.length === 0}
-        empty="No investigators yet."
+        loading={loading}
+        isEmpty={visibleInvestigators.length === 0}
+        empty={nameQ.trim() ? 'No investigators match that name.' : 'No investigators yet.'}
       >
-        {investigators.map((i) => (
+        {visibleInvestigators.map((i) => (
           <Tr key={i.id}>
             <Td>
               <p className="font-medium text-slate-900">

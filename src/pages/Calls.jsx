@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { clientPath } from '../lib/refs'
 import { useAuth } from '../context/AuthContext'
-import { Btn, MANAGEMENT_ROLES, Modal, SearchInput } from '../components/ui'
+import { Btn, Loading, MANAGEMENT_ROLES, Modal, SearchInput } from '../components/ui'
 
 const OUTCOMES = [
   'NEW_ENQUIRY',
@@ -45,6 +45,7 @@ export default function Calls() {
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
   const [q, setQ] = useState('')
+  const [loading, setLoading] = useState(true)
 
   async function load() {
     const callbacks = searchParams.get('callbacks') === 'true'
@@ -56,10 +57,13 @@ export default function Calls() {
   }
 
   useEffect(() => {
+    setLoading(true)
     Promise.all([
       load(),
       api('/clients?limit=100').then((res) => setClients(res.data.clients)),
-    ]).catch((err) => setError(err.message))
+    ])
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false))
   }, [searchParams])
 
   function updateField(key, value) {
@@ -124,7 +128,10 @@ export default function Calls() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          load().catch((err) => setError(err.message))
+          setLoading(true)
+          load()
+            .catch((err) => setError(err.message))
+            .finally(() => setLoading(false))
         }}
         className="flex flex-col sm:flex-row gap-2"
       >
@@ -258,6 +265,9 @@ export default function Calls() {
         </div>
       </Modal>
 
+      {loading ? (
+        <Loading label="Loading calls…" size="lg" center />
+      ) : (
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50 text-slate-500 border-b">
@@ -271,6 +281,13 @@ export default function Calls() {
             </tr>
           </thead>
           <tbody>
+            {calls.length === 0 && (
+              <tr>
+                <td colSpan={canRemove ? 6 : 5} className="px-4 py-6 text-slate-500 text-center">
+                  No calls found.
+                </td>
+              </tr>
+            )}
             {calls.map((call) => (
               <tr key={call.id} className="border-b border-slate-100">
                 <td className="px-4 py-3 text-slate-600">
@@ -308,6 +325,7 @@ export default function Calls() {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   )
 }

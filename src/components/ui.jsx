@@ -568,6 +568,12 @@ export function Btn({
   )
 }
 
+export function matchesName(query, ...values) {
+  const q = String(query || '').trim().toLowerCase()
+  if (!q) return true
+  return values.some((v) => String(v || '').toLowerCase().includes(q))
+}
+
 export function SearchInput({ value, onChange, placeholder, className = '', inputClassName = '', ...rest }) {
   return (
     <div className={`relative ${className}`}>
@@ -668,7 +674,7 @@ export function Modal({
   )
 }
 
-export function Table({ columns, children, empty, isEmpty }) {
+export function Table({ columns, children, empty, isEmpty, loading = false }) {
   return (
     <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
       <table className="w-full text-sm text-left">
@@ -682,13 +688,25 @@ export function Table({ columns, children, empty, isEmpty }) {
           </tr>
         </thead>
         <tbody>
-          {children}
-          {isEmpty && (
+          {loading ? (
             <tr>
-              <td colSpan={columns.length} className="px-4 py-6 text-slate-500 text-center">
-                {empty || 'Nothing to show.'}
+              <td colSpan={columns.length} className="px-4 py-10">
+                <div className="flex justify-center">
+                  <Loading label="Loading…" />
+                </div>
               </td>
             </tr>
+          ) : (
+            <>
+              {children}
+              {isEmpty && (
+                <tr>
+                  <td colSpan={columns.length} className="px-4 py-6 text-slate-500 text-center">
+                    {empty || 'Nothing to show.'}
+                  </td>
+                </tr>
+              )}
+            </>
           )}
         </tbody>
       </table>

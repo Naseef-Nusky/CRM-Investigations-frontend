@@ -9,6 +9,7 @@ import {
   Field,
   Modal,
   PageHeader,
+  SearchInput,
   Table,
   Td,
   Tr,
@@ -17,6 +18,7 @@ import {
   EmailLink,
   fmtDateTime,
   inputCls,
+  matchesName,
   useAction,
 } from '../components/ui'
 
@@ -29,8 +31,13 @@ export default function Emails() {
   const [cases, setCases] = useState([])
   const [form, setForm] = useState(emptyForm)
   const [showForm, setShowForm] = useState(false)
+  const [nameQ, setNameQ] = useState('')
   const [open, setOpen] = useState(null)
+  const visibleEmails = emails.filter((e) =>
+    matchesName(nameQ, e.client?.fullName, e.recipient, e.subject, e.investigation?.reference)
+  )
   const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
   const action = useAction()
 
   async function load() {
@@ -39,7 +46,10 @@ export default function Emails() {
   }
 
   useEffect(() => {
-    load().catch((err) => setLoadError(err.message))
+    setLoading(true)
+    load()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false))
     api('/email-templates').then((r) => setTemplates(r.data.templates)).catch(() => {})
     api('/clients?limit=100').then((r) => setClients(r.data.clients)).catch(() => {})
     api('/investigations?limit=100').then((r) => setCases(r.data.investigations)).catch(() => {})
@@ -121,6 +131,13 @@ export default function Emails() {
       </PageHeader>
       <Alert error={loadError} success={!showForm ? action.success : ''} />
 
+      <SearchInput
+        value={nameQ}
+        onChange={(e) => setNameQ(e.target.value)}
+        placeholder="Filter by client name…"
+        className="w-full sm:max-w-sm"
+      />
+
       <Modal
         open={showForm}
         onClose={closeForm}
@@ -188,8 +205,13 @@ export default function Emails() {
           </div>
       </Modal>
 
-      <Table columns={['Date', 'Direction', 'Subject', 'Recipient', 'Client', 'Case', 'Template']} isEmpty={emails.length === 0} empty="No emails logged.">
-        {emails.map((e) => (
+      <Table
+        columns={['Date', 'Direction', 'Subject', 'Recipient', 'Client', 'Case', 'Template']}
+        loading={loading}
+        isEmpty={visibleEmails.length === 0}
+        empty={nameQ.trim() ? 'No emails match that name.' : 'No emails logged.'}
+      >
+        {visibleEmails.map((e) => (
           <Tr key={e.id}>
             <Td className="whitespace-nowrap">{fmtDateTime(e.sentAt)}</Td>
             <Td>

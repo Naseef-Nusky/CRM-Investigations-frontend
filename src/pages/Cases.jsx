@@ -38,6 +38,7 @@ export default function Cases() {
   const [showNewService, setShowNewService] = useState(false)
   const [newService, setNewService] = useState(emptyService)
   const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
   const action = useAction()
   const serviceAction = useAction()
 
@@ -56,7 +57,11 @@ export default function Cases() {
   }
 
   useEffect(() => {
-    load().catch((err) => setLoadError(err.message))
+    setLoading(true)
+    setLoadError('')
+    load()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false))
   }, [status])
 
   useEffect(() => {
@@ -152,7 +157,10 @@ export default function Cases() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          load().catch((err) => setLoadError(err.message))
+          setLoading(true)
+          load()
+            .catch((err) => setLoadError(err.message))
+            .finally(() => setLoading(false))
         }}
         className="flex flex-col sm:flex-row sm:flex-wrap gap-2"
       >
@@ -284,6 +292,7 @@ export default function Cases() {
 
       <Table
         columns={['Reference', 'Client', 'Service', 'Status', 'Investigator', 'Agreed', 'Updated']}
+        loading={loading}
         isEmpty={cases.length === 0}
         empty="No cases found."
       >

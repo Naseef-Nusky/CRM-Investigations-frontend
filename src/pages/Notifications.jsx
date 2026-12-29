@@ -99,6 +99,7 @@ export default function Notifications() {
 
       <Table
         columns={['Status', 'Notification', 'Type', 'Case', 'When', '']}
+        loading={loading}
         isEmpty={items.length === 0}
         empty={filter === 'unread' ? 'No unread notifications.' : 'No notifications yet.'}
       >

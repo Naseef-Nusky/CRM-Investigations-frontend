@@ -12,6 +12,7 @@ import {
   Modal,
   PageHeader,
   Panel,
+  SearchInput,
   Table,
   Td,
   Tr,
@@ -22,6 +23,7 @@ import {
   fmtDate,
   inputCls,
   label,
+  matchesName,
   PasswordInput,
   useAction,
 } from '../components/ui'
@@ -302,10 +304,15 @@ const emptyUser = { firstName: '', lastName: '', email: '', phone: '', role: 'OF
 
 function UsersTab() {
   const [users, setUsers] = useState([])
+  const [nameQ, setNameQ] = useState('')
   const [form, setForm] = useState(emptyUser)
   const [showForm, setShowForm] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
   const action = useAction()
+  const visibleUsers = users.filter((u) =>
+    matchesName(nameQ, u.firstName, u.lastName, `${u.firstName} ${u.lastName}`, u.email)
+  )
 
   async function load() {
     const res = await api('/auth/users')
@@ -313,7 +320,10 @@ function UsersTab() {
   }
 
   useEffect(() => {
-    load().catch((err) => setLoadError(err.message))
+    setLoading(true)
+    load()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false))
   }, [])
 
   function closeForm() {
@@ -360,6 +370,12 @@ function UsersTab() {
         </Btn>
       </div>
       <Alert error={loadError || action.error} success={action.success} />
+      <SearchInput
+        value={nameQ}
+        onChange={(e) => setNameQ(e.target.value)}
+        placeholder="Filter by name…"
+        className="w-full sm:max-w-sm"
+      />
       <Modal
         open={showForm}
         onClose={closeForm}
@@ -417,8 +433,8 @@ function UsersTab() {
             <Alert error={action.error} />
           </div>
       </Modal>
-      <Table columns={['Name', 'Email', 'Role', 'Status', 'Last login', '']} isEmpty={users.length === 0} empty="No users.">
-        {users.map((u) => (
+      <Table columns={['Name', 'Email', 'Role', 'Status', 'Last login', '']} loading={loading} isEmpty={visibleUsers.length === 0} empty={nameQ.trim() ? 'No users match that name.' : 'No users.'}>
+        {visibleUsers.map((u) => (
           <Tr key={u.id}>
             <Td className="font-medium text-slate-900">
               {u.firstName} {u.lastName}
@@ -470,6 +486,7 @@ function TemplatesTab({ canEdit }) {
   const [editingId, setEditingId] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState(null)
   const action = useAction()
 
@@ -479,7 +496,10 @@ function TemplatesTab({ canEdit }) {
   }
 
   useEffect(() => {
-    load().catch((err) => setLoadError(err.message))
+    setLoading(true)
+    load()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false))
   }, [])
 
   function startEdit(t) {
@@ -567,7 +587,7 @@ function TemplatesTab({ canEdit }) {
             <Alert error={action.error} />
           </div>
       </Modal>
-      <Table columns={['Name', 'Key', 'Subject', 'Status', '']} isEmpty={templates.length === 0} empty="No templates.">
+      <Table columns={['Name', 'Key', 'Subject', 'Status', '']} loading={loading} isEmpty={templates.length === 0} empty="No templates.">
         {templates.map((t) => (
           <Tr key={t.id}>
             <Td className="font-medium text-slate-900">{t.name}</Td>
@@ -608,6 +628,7 @@ function CognitoTab({ canEdit }) {
   const [form, setForm] = useState(emptyConfig)
   const [showForm, setShowForm] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
   const action = useAction()
 
   async function load() {
@@ -616,7 +637,10 @@ function CognitoTab({ canEdit }) {
   }
 
   useEffect(() => {
-    load().catch((err) => setLoadError(err.message))
+    setLoading(true)
+    load()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false))
     api('/services?limit=200').then((r) => setServices(r.data.services)).catch(() => {})
   }, [])
 
@@ -701,7 +725,7 @@ function CognitoTab({ canEdit }) {
           </div>
       </Modal>
       {!showForm && <Alert error={action.error} />}
-      <Table columns={['Name', 'Key', 'Service', 'URL', 'Status', ...(canEdit ? [''] : [])]} isEmpty={configs.length === 0} empty="No forms configured.">
+      <Table columns={['Name', 'Key', 'Service', 'URL', 'Status', ...(canEdit ? [''] : [])]} loading={loading} isEmpty={configs.length === 0} empty="No forms configured.">
         {configs.map((c) => (
           <Tr key={c.id}>
             <Td className="font-medium text-slate-900">{c.name}</Td>

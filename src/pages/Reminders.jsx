@@ -7,9 +7,11 @@ import {
   Badge,
   Btn,
   Field,
+  Loading,
   Modal,
   PageHeader,
   Panel,
+  SearchInput,
   Stat,
   Table,
   Td,
@@ -17,6 +19,7 @@ import {
   btnSmall,
   fmtDateTime,
   inputCls,
+  matchesName,
   toIso,
   useAction,
 } from '../components/ui'
@@ -31,7 +34,12 @@ export default function Reminders() {
   const [cases, setCases] = useState([])
   const [form, setForm] = useState(emptyForm)
   const [showForm, setShowForm] = useState(false)
+  const [nameQ, setNameQ] = useState('')
   const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const visibleReminders = reminders.filter((r) =>
+    matchesName(nameQ, r.title, r.client?.fullName, r.investigation?.reference)
+  )
   const action = useAction()
 
   async function load(s = status) {
@@ -41,7 +49,11 @@ export default function Reminders() {
   }
 
   useEffect(() => {
-    load().catch((err) => setLoadError(err.message))
+    setLoading(true)
+    setLoadError('')
+    load()
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false))
   }, [status])
 
   useEffect(() => {
@@ -98,6 +110,10 @@ export default function Reminders() {
       </PageHeader>
       <Alert error={loadError} />
 
+      {loading && reminders.length === 0 && !loadError ? (
+        <Loading label="Loading reminders…" size="lg" center />
+      ) : (
+      <>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Stat label="Overdue" value={due.overdue.length} tone={due.overdue.length ? 'red' : 'slate'} />
         <Stat label="Due today" value={due.dueToday.length} tone={due.dueToday.length ? 'amber' : 'slate'} />
@@ -173,8 +189,14 @@ export default function Reminders() {
           </div>
       </Modal>
 
-      <div className="flex items-center gap-2 text-sm">
-        <span className="text-slate-600">Show</span>
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
+        <SearchInput
+          value={nameQ}
+          onChange={(e) => setNameQ(e.target.value)}
+          placeholder="Filter by name…"
+          className="w-full sm:flex-1 sm:max-w-sm"
+        />
+        <span className="text-slate-600 self-center">Show</span>
         <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 bg-white">
           {['open', 'overdue', 'completed', 'all'].map((s) => (
             <option key={s} value={s}>
@@ -185,8 +207,13 @@ export default function Reminders() {
       </div>
       {!showForm && <Alert error={action.error} />}
 
-      <Table columns={['Title', 'Due', 'Client', 'Case', 'Status', '']} isEmpty={reminders.length === 0} empty="No reminders.">
-        {reminders.map((r) => {
+      <Table
+        columns={['Title', 'Due', 'Client', 'Case', 'Status', '']}
+        loading={loading}
+        isEmpty={visibleReminders.length === 0}
+        empty={nameQ.trim() ? 'No reminders match that name.' : 'No reminders.'}
+      >
+        {visibleReminders.map((r) => {
           const done = Boolean(r.completedAt)
           const overdue = !done && new Date(r.dueAt).getTime() < now
           return (
@@ -233,6 +260,8 @@ export default function Reminders() {
           )
         })}
       </Table>
+      </>
+      )}
     </div>
   )
 }

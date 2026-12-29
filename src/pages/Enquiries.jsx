@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { clientPath } from '../lib/refs'
 import { useAuth } from '../context/AuthContext'
-import { Btn, MANAGEMENT_ROLES, Modal } from '../components/ui'
+import { Btn, Loading, MANAGEMENT_ROLES, Modal, SearchInput, matchesName } from '../components/ui'
 
 const emptyForm = {
   clientId: '',
@@ -20,13 +20,15 @@ export default function Enquiries() {
   const [clients, setClients] = useState([])
   const [services, setServices] = useState([])
   const [showForm, setShowForm] = useState(false)
+  const [nameQ, setNameQ] = useState('')
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
   const [form, setForm] = useState(emptyForm)
+  const [loading, setLoading] = useState(true)
 
   async function load() {
     const [enq, cli, svc] = await Promise.all([
-      api('/enquiries'),
+      api('/enquiries?limit=100'),
       api('/clients?limit=100'),
       api('/dashboard/services'),
     ])
@@ -36,7 +38,10 @@ export default function Enquiries() {
   }
 
   useEffect(() => {
-    load().catch((err) => setError(err.message))
+    setLoading(true)
+    load()
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false))
   }, [])
 
   async function save() {
@@ -151,6 +156,16 @@ export default function Enquiries() {
 
       {error && !showForm && <p className="text-sm text-red-600">{error}</p>}
 
+      <SearchInput
+        value={nameQ}
+        onChange={(e) => setNameQ(e.target.value)}
+        placeholder="Filter by client name…"
+        className="w-full sm:max-w-sm"
+      />
+
+      {loading ? (
+        <Loading label="Loading enquiries…" size="lg" center />
+      ) : (
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50 text-slate-500 border-b">
@@ -164,7 +179,16 @@ export default function Enquiries() {
             </tr>
           </thead>
           <tbody>
-            {enquiries.map((e) => (
+            {enquiries.filter((e) => matchesName(nameQ, e.client?.fullName, e.service?.name, e.summary)).length === 0 && (
+              <tr>
+                <td colSpan={canRemove ? 6 : 5} className="px-4 py-6 text-slate-500 text-center">
+                  {nameQ.trim() ? 'No enquiries match that name.' : 'No enquiries yet.'}
+                </td>
+              </tr>
+            )}
+            {enquiries
+              .filter((e) => matchesName(nameQ, e.client?.fullName, e.service?.name, e.summary))
+              .map((e) => (
               <tr key={e.id} className="border-b border-slate-100">
                 <td className="px-4 py-3">
                   <Link to={clientPath(e.client)} className="hover:underline">
@@ -195,6 +219,7 @@ export default function Enquiries() {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   )
 }
